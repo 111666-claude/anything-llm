@@ -14,6 +14,7 @@ const {
   recentChatHistory,
   sourceIdentifier,
 } = require("./index");
+const { versionMetadata } = require("../documentVersions");
 const {
   resolveReasoningEffort,
   usesModelRouter,
@@ -162,6 +163,11 @@ async function streamChatWithWorkspace(
       workspace,
       maxTokens: LLMConnector.promptWindowLimit(),
     }).pinnedDocs());
+  // Pinned full-text bypasses vector search, so resolve the row's current
+  // version identity separately to bind the citation to an explicit version.
+  const pinnedVersions = await new DocumentManager({
+    workspace,
+  }).pinnedVersionMap();
   pinnedDocs.forEach((doc) => {
     const { pageContent, ...metadata } = doc;
     pinnedDocIdentifiers.push(sourceIdentifier(doc));
@@ -170,6 +176,7 @@ async function streamChatWithWorkspace(
       text:
         pageContent.slice(0, 1_000) + "...continued on in source document...",
       ...metadata,
+      ...versionMetadata(pinnedVersions.get(metadata.location ?? null)),
     });
   });
 

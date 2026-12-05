@@ -48,6 +48,7 @@ jest.mock("../../models/documents", () => ({
       type: "link",
       source: "https://example.com",
     })),
+    setVersionIdentity: jest.fn().mockResolvedValue(true),
     where: jest.fn().mockResolvedValue([
       {
         docId: "other-workspace-doc-id",

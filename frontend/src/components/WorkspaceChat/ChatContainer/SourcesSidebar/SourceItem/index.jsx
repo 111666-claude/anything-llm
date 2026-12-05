@@ -2,6 +2,8 @@ import {
   parseChunkSource,
   SourceTypeCircle,
   getCustomImage,
+  VersionBadge,
+  combinedVersionStatus,
 } from "../../ChatHistory/Citation";
 import { useTranslation } from "react-i18next";
 
@@ -10,6 +12,8 @@ export default function SourceItem({ source, onClick }) {
   const info = parseChunkSource(source);
   const customImage = getCustomImage(info?.icon);
   const subtitle = info?.isUrl ? info?.text : t("chat_window.document");
+  const versionStatus = combinedVersionStatus(source);
+  const versionedChunk = source?.chunks?.find((chunk) => chunk?.versionId);
 
   return (
     <button
@@ -32,6 +36,12 @@ export default function SourceItem({ source, onClick }) {
       <div className="flex flex-col gap-[2px] pl-[22px] text-[10px] text-zinc-400 light:text-slate-500 leading-[14px]">
         <p>{subtitle}</p>
         <p>{t("chat_window.source_count", { count: source.references })}</p>
+        {versionStatus && (
+          <VersionBadge
+            status={versionStatus}
+            shortId={versionedChunk?.versionId ?? null}
+          />
+        )}
       </div>
     </button>
   );

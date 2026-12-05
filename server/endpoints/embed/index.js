@@ -3,6 +3,7 @@ const { reqBody, multiUserMode } = require("../../utils/http");
 const { Telemetry } = require("../../models/telemetry");
 const { streamChatWithForEmbed } = require("../../utils/chats/embed");
 const { EmbedChats } = require("../../models/embedChats");
+const { Document } = require("../../models/documents");
 const {
   validEmbedConfig,
   canRespond,
@@ -82,7 +83,12 @@ function embeddedEndpoints(app) {
           true
         );
 
-        response.status(200).json({ history: convertToChatHistory(history) });
+        const currentVersionMap = embed.workspace
+          ? await Document.currentVersionMap(embed.workspace.id)
+          : null;
+        response.status(200).json({
+          history: convertToChatHistory(history, currentVersionMap),
+        });
       } catch (e) {
         console.error(e.message, e);
         response.sendStatus(500).end();

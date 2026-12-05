@@ -12,6 +12,7 @@ const {
   grepAllSlashCommands,
   grepUserSlashCommands,
 } = require("./index");
+const { versionMetadata } = require("../documentVersions");
 const {
   EphemeralAgentHandler,
   EphemeralEventListener,
@@ -322,24 +323,27 @@ async function chatSync({
     apiSessionId: sessionId,
   });
 
-  await new DocumentManager({
+  const docManager = new DocumentManager({
     workspace,
     maxTokens: LLMConnector.promptWindowLimit(),
-  })
-    .pinnedDocs()
-    .then((pinnedDocs) => {
-      pinnedDocs.forEach((doc) => {
-        const { pageContent, ...metadata } = doc;
-        pinnedDocIdentifiers.push(sourceIdentifier(doc));
-        contextTexts.push(doc.pageContent);
-        sources.push({
-          text:
-            pageContent.slice(0, 1_000) +
-            "...continued on in source document...",
-          ...metadata,
-        });
-      });
+  });
+  const [pinnedDocs, pinnedVersions] = await Promise.all([
+    docManager.pinnedDocs(),
+    docManager.pinnedVersionMap(),
+  ]);
+  pinnedDocs.forEach((doc) => {
+    const { pageContent, ...metadata } = doc;
+    pinnedDocIdentifiers.push(sourceIdentifier(doc));
+    contextTexts.push(doc.pageContent);
+    sources.push({
+      text:
+        pageContent.slice(0, 1_000) + "...continued on in source document...",
+      ...metadata,
+      // Pinned full-text bypasses vector search - stamp the row's current
+      // version so the citation is still bound to an explicit document version.
+      ...versionMetadata(pinnedVersions.get(metadata.location ?? null)),
     });
+  });
 
   parsedDocuments.forEach((doc) => {
     if (doc.pageContent) {
@@ -724,24 +728,27 @@ async function streamChat({
   // it will undergo prompt compression anyway to make it work. If there is so much pinned that the context here is bigger than
   // what the model can support - it would get compressed anyway and that really is not the point of pinning. It is really best
   // suited for high-context models.
-  await new DocumentManager({
+  const docManager = new DocumentManager({
     workspace,
     maxTokens: LLMConnector.promptWindowLimit(),
-  })
-    .pinnedDocs()
-    .then((pinnedDocs) => {
-      pinnedDocs.forEach((doc) => {
-        const { pageContent, ...metadata } = doc;
-        pinnedDocIdentifiers.push(sourceIdentifier(doc));
-        contextTexts.push(doc.pageContent);
-        sources.push({
-          text:
-            pageContent.slice(0, 1_000) +
-            "...continued on in source document...",
-          ...metadata,
-        });
-      });
+  });
+  const [pinnedDocs, pinnedVersions] = await Promise.all([
+    docManager.pinnedDocs(),
+    docManager.pinnedVersionMap(),
+  ]);
+  pinnedDocs.forEach((doc) => {
+    const { pageContent, ...metadata } = doc;
+    pinnedDocIdentifiers.push(sourceIdentifier(doc));
+    contextTexts.push(doc.pageContent);
+    sources.push({
+      text:
+        pageContent.slice(0, 1_000) + "...continued on in source document...",
+      ...metadata,
+      // Pinned full-text bypasses vector search - stamp the row's current
+      // version so the citation is still bound to an explicit document version.
+      ...versionMetadata(pinnedVersions.get(metadata.location ?? null)),
     });
+  });
 
   parsedDocuments.forEach((doc) => {
     if (doc.pageContent) {

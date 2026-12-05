@@ -3,6 +3,7 @@ const { toChunks, getEmbeddingEngineSelection } = require("../../helpers");
 const { TextSplitter } = require("../../TextSplitter");
 const { v4: uuidv4 } = require("uuid");
 const { sourceIdentifier } = require("../../chats");
+const { VERSION_FIELDS, identityOverrides } = require("../../documentVersions");
 const { VectorDatabase } = require("../base");
 
 /*
@@ -562,7 +563,10 @@ class PGVector extends VectorDatabase {
     let connection = null;
 
     try {
-      const { pageContent, docId, ...metadata } = documentData;
+      const { pageContent, ...metadata } = documentData;
+      // docId is both the document_vectors mapping key and an intentional citation
+      // identity field, so keep a local reference while leaving it in chunk metadata.
+      const docId = documentData.docId;
       if (!pageContent || pageContent.length == 0) return false;
       connection = await this.connect();
 
@@ -574,13 +578,20 @@ class PGVector extends VectorDatabase {
           const { chunks } = cacheResult;
           const documentVectors = [];
           const submissions = [];
+          const overrides = identityOverrides(documentData);
 
           for (const chunk of chunks.flat()) {
             if (!vectorDimensions) vectorDimensions = chunk.values.length;
             const id = uuidv4();
-            const { id: _id, ...metadata } = chunk.metadata;
+            const { id: _id, ...cachedMetadata } = chunk.metadata;
+            for (const field of VERSION_FIELDS) delete cachedMetadata[field];
+            const chunkMetadata = { ...cachedMetadata, ...overrides };
             documentVectors.push({ docId, vectorId: id });
-            submissions.push({ id: id, vector: chunk.values, metadata });
+            submissions.push({
+              id: id,
+              vector: chunk.values,
+              metadata: chunkMetadata,
+            });
           }
 
           await this.updateOrCreateCollection({

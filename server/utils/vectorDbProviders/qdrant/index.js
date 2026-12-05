@@ -5,6 +5,7 @@ const { storeVectorResult, cachedVectorInformation } = require("../../files");
 const { v4: uuidv4 } = require("uuid");
 const { toChunks, getEmbeddingEngineSelection } = require("../../helpers");
 const { sourceIdentifier } = require("../../chats");
+const { VERSION_FIELDS, identityOverrides } = require("../../documentVersions");
 const { VectorDatabase } = require("../base");
 
 class QDrant extends VectorDatabase {
@@ -161,7 +162,10 @@ class QDrant extends VectorDatabase {
     const { DocumentVectors } = require("../../../models/vectors");
     try {
       let vectorDimension = null;
-      const { pageContent, docId, ...metadata } = documentData;
+      const { pageContent, ...metadata } = documentData;
+      // docId is both the document_vectors mapping key and an intentional citation
+      // identity field, so keep a local reference while leaving it in chunk metadata.
+      const docId = documentData.docId;
       if (!pageContent || pageContent.length == 0) return false;
 
       this.logger("Adding new vectorized document into namespace", namespace);
@@ -187,6 +191,7 @@ class QDrant extends VectorDatabase {
             });
 
           const records = [];
+          const overrides = identityOverrides(documentData);
           for (const chunk of chunks) {
             // Before sending to Qdrant and saving the records to our db
             // we need to assign the id of each chunk that is stored in the cached file.
@@ -195,8 +200,13 @@ class QDrant extends VectorDatabase {
               const id = uuidv4();
               if (chunk?.payload?.hasOwnProperty("id")) {
                 const { id: _id, ...payload } = chunk.payload;
+                for (const field of VERSION_FIELDS) delete payload[field];
                 documentVectors.push({ docId, vectorId: id });
-                records.push({ id, vector: chunk.vector, payload });
+                records.push({
+                  id,
+                  vector: chunk.vector,
+                  payload: { ...payload, ...overrides },
+                });
               } else {
                 console.error(
                   "The 'id' property is not defined in chunk.payload - it will be omitted from being inserted in QDrant collection."

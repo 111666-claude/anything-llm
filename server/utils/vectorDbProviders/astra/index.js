@@ -5,6 +5,7 @@ const { storeVectorResult, cachedVectorInformation } = require("../../files");
 const { v4: uuidv4 } = require("uuid");
 const { toChunks, getEmbeddingEngineSelection } = require("../../helpers");
 const { sourceIdentifier } = require("../../chats");
+const { VERSION_FIELDS, identityOverrides } = require("../../documentVersions");
 const { VectorDatabase } = require("../base");
 
 const sanitizeNamespace = (namespace) => {
@@ -162,7 +163,10 @@ class AstraDB extends VectorDatabase {
     const { DocumentVectors } = require("../../../models/vectors");
     try {
       let vectorDimension = null;
-      const { pageContent, docId, ...metadata } = documentData;
+      const { pageContent, ...metadata } = documentData;
+      // docId is both the document_vectors mapping key and an intentional citation
+      // identity field, so keep a local reference while leaving it in chunk metadata.
+      const docId = documentData.docId;
       if (!pageContent || pageContent.length == 0) return false;
 
       this.logger("Adding new vectorized document into namespace", namespace);
@@ -187,13 +191,16 @@ class AstraDB extends VectorDatabase {
           for (const chunk of chunks) {
             // Before sending to Astra and saving the records to our db
             // we need to assign the id of each chunk that is stored in the cached file.
+            const overrides = identityOverrides(documentData);
             const newChunks = chunk.map((chunk) => {
               const _id = uuidv4();
+              const cachedMetadata = { ...(chunk.metadata || {}) };
+              for (const field of VERSION_FIELDS) delete cachedMetadata[field];
               documentVectors.push({ docId, vectorId: _id });
               return {
                 _id: _id,
                 $vector: chunk.values,
-                metadata: chunk.metadata || {},
+                metadata: { ...cachedMetadata, ...overrides },
               };
             });
 

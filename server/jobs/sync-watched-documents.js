@@ -6,6 +6,10 @@ const { fileData } = require("../utils/files");
 const { log, conclude, updateSourceDocument } = require("./helpers/index.js");
 const { getVectorDbClass } = require("../utils/helpers/index.js");
 const { DocumentSyncRun } = require("../models/documentSyncRun.js");
+const {
+  mintVersionIdentity,
+  versionMetadata,
+} = require("../utils/documentVersions");
 
 /**
  * Record a per-document failure without stopping the rest of the queue.
@@ -92,6 +96,8 @@ async function markUnchanged(queue, document, source) {
  * @param {Object} documentRef - workspace document reference ({docId, docpath})
  * @param {Object} documentData - full document data to embed
  * @param {boolean} skipCache - true to ignore and overwrite the cached vectors for this docpath
+ * @param {Object} identity - immutable version triple ({docId, versionId, versionCreatedAt})
+ * stamped onto every replacement chunk so new chats can only cite the new version
  * @returns {Promise<{vectorized: boolean, error: string|null}>}
  */
 async function reembedDocument(
@@ -99,7 +105,8 @@ async function reembedDocument(
   workspaceSlug,
   documentRef,
   documentData,
-  skipCache = false
+  skipCache = false,
+  identity = null
 ) {
   await vectorDatabase.deleteDocumentFromNamespace(
     workspaceSlug,
@@ -108,7 +115,7 @@ async function reembedDocument(
   await DocumentVectors.delete({ docId: documentRef.docId });
   return await vectorDatabase.addDocumentToNamespace(
     workspaceSlug,
-    { ...documentData, docId: documentRef.docId },
+    { ...documentData, ...versionMetadata(identity) },
     documentRef.docpath,
     skipCache
   );
@@ -155,6 +162,11 @@ async function syncQueue(queue, collector) {
   // document is pinned, so the vectors and the source document have to be stamped with the
   // same value or a pinned document will be injected as full-text and as chunks.
   const publishedAt = new Date().toLocaleString();
+  // Mint the immutable identity of the replacement version up front. The same
+  // triple goes into every replacement chunk (primary + bloomed workspaces use
+  // per-workspace copies below) and becomes the row's current version, which
+  // is what marks citations of the previous chunks as superseded.
+  const primaryIdentity = mintVersionIdentity(document.docId, newContent);
   const refreshedData = {
     ...currentDocumentData,
     pageContent: newContent,
@@ -173,7 +185,8 @@ async function syncQueue(queue, collector) {
     workspace.slug,
     document,
     refreshedData,
-    true
+    true,
+    primaryIdentity
   );
   if (embedResult?.vectorized === false) {
     failures.push({ workspace: workspace.slug, error: embedResult.error });
@@ -181,6 +194,9 @@ async function syncQueue(queue, collector) {
       `Failed to embed the new content of ${source} into workspace "${workspace.name}": ${embedResult.error}`
     );
   } else {
+    // Only advance the row's current version when its vectors were actually
+    // replaced. A failed embed must not make still-embedded old citations look stale.
+    await Document.setVersionIdentity(document.id, primaryIdentity);
     log(`Workspace "${workspace.name}" vectors of ${source} updated.`);
   }
 
@@ -200,11 +216,19 @@ async function syncQueue(queue, collector) {
     const additionalWorkspace = additionalDocumentRef.workspace;
     workspacesModified.push(additionalWorkspace.slug);
 
+    // Each workspace document row is its own namespace's document, so it gets
+    // its own version identity even though the embedded content is identical.
+    const additionalIdentity = mintVersionIdentity(
+      additionalDocumentRef.docId,
+      newContent
+    );
     const additionalResult = await reembedDocument(
       vectorDatabase,
       additionalWorkspace.slug,
       additionalDocumentRef,
-      refreshedData
+      refreshedData,
+      false,
+      additionalIdentity
     );
     if (additionalResult?.vectorized === false) {
       failures.push({
@@ -216,6 +240,11 @@ async function syncQueue(queue, collector) {
       );
       continue;
     }
+    if (additionalDocumentRef.id)
+      await Document.setVersionIdentity(
+        additionalDocumentRef.id,
+        additionalIdentity
+      );
     log(
       `Workspace "${additionalWorkspace.name}" vectors for ${source} was also updated with the new content from cache.`
     );

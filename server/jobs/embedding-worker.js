@@ -25,6 +25,10 @@ const prisma = require("../utils/prisma");
 const { getVectorDbClass } = require("../utils/helpers");
 const { fileData } = require("../utils/files");
 const { Telemetry } = require("../models/telemetry");
+const {
+  mintVersionIdentity,
+  versionMetadata,
+} = require("../utils/documentVersions");
 
 const queue = [];
 const cancelled = new Set();
@@ -88,12 +92,16 @@ async function processQueue() {
 
     const docId = uuidv4();
     const { pageContent: _pageContent, ...metadata } = data;
+    const identity = mintVersionIdentity(docId, data.pageContent);
     const newDoc = {
       docId,
       filename: filePath.split(/[/\\]/).pop(),
       docpath: filePath,
       workspaceId,
       metadata: JSON.stringify(metadata),
+      versionId: identity.versionId,
+      contentHash: identity.contentHash,
+      versionCreatedAt: new Date(identity.versionCreatedAt),
     };
 
     emit({
@@ -107,7 +115,7 @@ async function processQueue() {
 
     const { vectorized, error } = await VectorDb.addDocumentToNamespace(
       workspaceSlug,
-      { ...data, docId },
+      { ...data, ...versionMetadata(identity) },
       filePath
     );
 

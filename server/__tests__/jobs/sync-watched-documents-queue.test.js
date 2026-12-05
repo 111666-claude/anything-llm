@@ -52,6 +52,7 @@ jest.mock("../../models/documents", () => {
       parseDocumentTypeAndSource: Document.parseDocumentTypeAndSource,
       _stripSource: Document._stripSource,
       where: mockDocumentWhere,
+      setVersionIdentity: jest.fn().mockResolvedValue(true),
     },
   };
 });
@@ -213,13 +214,38 @@ describe("refreshing changed documents", () => {
       pageContent: NEW_CONTENT,
       docId: "doc-1",
       published: expect.any(String),
+      versionId: expect.any(String),
+      versionCreatedAt: expect.any(String),
     });
     expect(embedded.published).not.toBe(STALE_PUBLISHED);
 
+    // The replacement chunks carry an immutable version triple distinct from
+    // any prior version, and the row's current version is advanced to it.
+    const { Document } = require("../../models/documents");
+    expect(embedded.docId).toBe("doc-1");
+    expect(embedded.versionId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+    );
+    expect(
+      Document.setVersionIdentity.mock.calls[0][1].versionId
+    ).toBe(embedded.versionId);
+    expect(Document.setVersionIdentity.mock.calls[0][0]).toBe(1);
+
+    // Version identity is deliberately kept off the on-disk source JSON (it
+    // lives on the document row and the vector chunks), so the disk payload is
+    // the refreshed content without the version fields.
     expect(mockUpdateSourceDocument).toHaveBeenCalledWith(
       "custom-documents/page-1.json",
-      embedded
+      expect.not.objectContaining({
+        versionId: expect.anything(),
+        versionCreatedAt: expect.anything(),
+      })
     );
+    expect(mockUpdateSourceDocument.mock.calls[0][1]).toMatchObject({
+      docId: "doc-1",
+      pageContent: NEW_CONTENT,
+      title: "Watched page",
+    });
     expect(mockSyncQueue._update).toHaveBeenCalledWith(1, {
       lastSyncedAt: expect.any(String),
       nextSyncAt: NEXT_SYNC.toISOString(),
@@ -291,6 +317,27 @@ describe("refreshing changed documents", () => {
     expect(mockUpdateSourceDocument.mock.calls[0][1].published).toBe(
       published[0]
     );
+
+    // Each workspace namespace gets its own immutable version identity, but
+    // the chunk's docId always matches the row it was embedded for - a bloom
+    // copy can never carry another workspace's docId/versionId.
+    const identities = calls.map(([, data]) => ({
+      docId: data.docId,
+      versionId: data.versionId,
+      versionCreatedAt: data.versionCreatedAt,
+    }));
+    identities.forEach((identity) => {
+      expect(identity.docId).toEqual(expect.any(String));
+      expect(identity.versionId).toEqual(expect.any(String));
+      expect(identity.versionCreatedAt).toEqual(expect.any(String));
+    });
+    const versionIds = identities.map((i) => i.versionId);
+    expect(new Set(versionIds).size).toBe(3); // no two embeds share a version
+    expect(identities.map((i) => i.docId)).toEqual([
+      "doc-1",
+      "ws-a-doc",
+      "ws-b-doc",
+    ]);
     expect(mockDocumentVectorsDelete).toHaveBeenCalledWith({
       docId: "ws-a-doc",
     });

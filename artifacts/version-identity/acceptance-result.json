@@ -1,0 +1,107 @@
+{
+  "steps": [
+    {
+      "step": "embed v1",
+      "ok": true,
+      "detail": "{\"failedToEmbed\":[],\"errors\":[],\"embedded\":[\"custom-documents/policy-848b236c.json\"]}"
+    },
+    {
+      "step": "re-embed v2",
+      "ok": true,
+      "detail": "{\"vectorized\":true,\"error\":null}"
+    },
+    {
+      "step": "embed into workspace B",
+      "ok": true,
+      "detail": "{\"failedToEmbed\":[],\"errors\":[],\"embedded\":[\"custom-documents/policy-848b236c.json\"]}"
+    }
+  ],
+  "checks": [
+    {
+      "name": "v1 document row has version identity",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v1 retrieval returned chunks",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "every v1 chunk carries the full version triple",
+      "ok": true,
+      "detail": "[{\"docId\":\"a71ebaaa-a33a-43cb-85b3-142bc9a47e4f\",\"versionId\":\"87607f4f-a986-4738-b465-b0c9fbbe17d2\"}]"
+    },
+    {
+      "name": "v1 chunks are bound to v1 row docId/versionId",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v1 retrieved body contains v1 markers and no v2 markers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "round 1 citations marked current",
+      "ok": true,
+      "detail": "[\"current\"]"
+    },
+    {
+      "name": "round 1 citation body is the immutable v1 snapshot",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "row advanced to v2 version, same docId",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v1 and v2 versionIds differ (no identity reuse)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "new chat retrieval cites v2 identity only",
+      "ok": true,
+      "detail": "[{\"v\":\"d5b82c05-cb03-449a-95f4-9287f9f4c8c0\",\"hasV1\":false}]"
+    },
+    {
+      "name": "old chat citations are explicitly superseded, not disguised as new",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "old chat still shows the original v1 evidence text",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "new chat citations are current and carry v2 text",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "every citation is marked deleted after document removal; text still viewable",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "document row removed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "workspace B chunks carry workspace B's own docId - never A's",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "foreign workspace citation resolves as deleted (no cross-workspace trust)",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "ok": true
+}

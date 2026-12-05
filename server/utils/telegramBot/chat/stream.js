@@ -9,6 +9,7 @@ const {
   grepUserSlashCommands,
 } = require("../../chats");
 const { fillSourceWindow } = require("../../helpers/chat");
+const { versionMetadata } = require("../../documentVersions");
 const { AgentHandler } = require("../../agents");
 const {
   STREAM_EDIT_INTERVAL,
@@ -193,10 +194,14 @@ async function collectPinnedDocs(workspace, LLMConnector) {
   const sources = [];
   const pinnedDocIdentifiers = [];
 
-  const pinnedDocs = await new DocumentManager({
+  const tgDocManager = new DocumentManager({
     workspace,
     maxTokens: LLMConnector.promptWindowLimit(),
-  }).pinnedDocs();
+  });
+  const [pinnedDocs, pinnedVersions] = await Promise.all([
+    tgDocManager.pinnedDocs(),
+    tgDocManager.pinnedVersionMap(),
+  ]);
 
   for (const doc of pinnedDocs) {
     const { pageContent, ...metadata } = doc;
@@ -206,6 +211,7 @@ async function collectPinnedDocs(workspace, LLMConnector) {
       text:
         pageContent.slice(0, 1_000) + "...continued on in source document...",
       ...metadata,
+      ...versionMetadata(pinnedVersions.get(metadata.location ?? null)),
     });
   }
 

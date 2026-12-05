@@ -5,6 +5,7 @@ const { getVectorDbClass, resolveProviderConnector } = require("../helpers");
 const { addChatCostToMetrics } = require("../helpers/modelPricing");
 const { writeResponseChunk } = require("../helpers/chat/responses");
 const { chatPrompt, sourceIdentifier } = require("./index");
+const { versionMetadata } = require("../documentVersions");
 const { abortConnectorOnClientDisconnect } = require("../helpers/abortSignals");
 const { extractTextContent } = require("../../endpoints/api/openai/helpers");
 
@@ -117,24 +118,25 @@ async function chatSync({
   let contextTexts = [];
   let sources = [];
   let pinnedDocIdentifiers = [];
-  await new DocumentManager({
+  const oaiDocManager = new DocumentManager({
     workspace,
     maxTokens: LLMConnector.promptWindowLimit(),
-  })
-    .pinnedDocs()
-    .then((pinnedDocs) => {
-      pinnedDocs.forEach((doc) => {
-        const { pageContent, ...metadata } = doc;
-        pinnedDocIdentifiers.push(sourceIdentifier(doc));
-        contextTexts.push(doc.pageContent);
-        sources.push({
-          text:
-            pageContent.slice(0, 1_000) +
-            "...continued on in source document...",
-          ...metadata,
-        });
-      });
+  });
+  const [oaiPinnedDocs, oaiPinnedVersions] = await Promise.all([
+    oaiDocManager.pinnedDocs(),
+    oaiDocManager.pinnedVersionMap(),
+  ]);
+  oaiPinnedDocs.forEach((doc) => {
+    const { pageContent, ...metadata } = doc;
+    pinnedDocIdentifiers.push(sourceIdentifier(doc));
+    contextTexts.push(doc.pageContent);
+    sources.push({
+      text:
+        pageContent.slice(0, 1_000) + "...continued on in source document...",
+      ...metadata,
+      ...versionMetadata(oaiPinnedVersions.get(metadata.location ?? null)),
     });
+  });
 
   const vectorSearchResults =
     embeddingsCount !== 0
@@ -362,24 +364,25 @@ async function streamChat({
   let contextTexts = [];
   let sources = [];
   let pinnedDocIdentifiers = [];
-  await new DocumentManager({
+  const oaiDocManager = new DocumentManager({
     workspace,
     maxTokens: LLMConnector.promptWindowLimit(),
-  })
-    .pinnedDocs()
-    .then((pinnedDocs) => {
-      pinnedDocs.forEach((doc) => {
-        const { pageContent, ...metadata } = doc;
-        pinnedDocIdentifiers.push(sourceIdentifier(doc));
-        contextTexts.push(doc.pageContent);
-        sources.push({
-          text:
-            pageContent.slice(0, 1_000) +
-            "...continued on in source document...",
-          ...metadata,
-        });
-      });
+  });
+  const [oaiPinnedDocs, oaiPinnedVersions] = await Promise.all([
+    oaiDocManager.pinnedDocs(),
+    oaiDocManager.pinnedVersionMap(),
+  ]);
+  oaiPinnedDocs.forEach((doc) => {
+    const { pageContent, ...metadata } = doc;
+    pinnedDocIdentifiers.push(sourceIdentifier(doc));
+    contextTexts.push(doc.pageContent);
+    sources.push({
+      text:
+        pageContent.slice(0, 1_000) + "...continued on in source document...",
+      ...metadata,
+      ...versionMetadata(oaiPinnedVersions.get(metadata.location ?? null)),
     });
+  });
 
   const vectorSearchResults =
     embeddingsCount !== 0

@@ -1,0 +1,62 @@
+{
+  "v1Sources": [
+    {
+      "id": "576f9c16-5ba9-48cb-8fb5-c8a041b0b363",
+      "url": "file:///tmp/anythingllm-acceptance-storage/documents/custom-documents/policy-848b236c.json",
+      "title": "policy-doc-v1",
+      "docAuthor": "Acceptance",
+      "description": "two-version citation fixture",
+      "docSource": "a text file uploaded by the user.",
+      "chunkSource": "file://custom-documents/policy-848b236c.json",
+      "published": "1/1/2020, 12:00:00 PM",
+      "wordCount": 213,
+      "token_count_estimate": 617,
+      "name": "document",
+      "docId": "a71ebaaa-a33a-43cb-85b3-142bc9a47e4f",
+      "versionId": "87607f4f-a986-4738-b465-b0c9fbbe17d2",
+      "versionCreatedAt": "2026-12-05T00:00:57.207Z",
+      "text": "<document_metadata>\nsourceDocument: policy-doc-v1\npublished: 1/1/2020, 12:00:00 PM\n</document_metadata>\n\nVersion v1 paragraph one. alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka alpha-quokka A unique sentence only in v1 one.",
+      "_distance": 0.7603102922439575,
+      "score": 0.23968970775604248
+    }
+  ],
+  "v2Sources": [
+    {
+      "id": "7ab833b5-c3e4-4303-a68d-a4167ab58df6",
+      "url": "file:///tmp/anythingllm-acceptance-storage/documents/custom-documents/policy-848b236c.json",
+      "title": "policy-doc-v2",
+      "docAuthor": "Acceptance",
+      "description": "two-version citation fixture",
+      "docSource": "a text file uploaded by the user.",
+      "chunkSource": "file://custom-documents/policy-848b236c.json",
+      "published": "1/2/2020, 12:00:00 PM",
+      "wordCount": 213,
+      "token_count_estimate": 617,
+      "name": "document",
+      "docId": "a71ebaaa-a33a-43cb-85b3-142bc9a47e4f",
+      "versionId": "d5b82c05-cb03-449a-95f4-9287f9f4c8c0",
+      "versionCreatedAt": "2026-12-05T00:00:58.024Z",
+      "text": "<document_metadata>\nsourceDocument: policy-doc-v2\npublished: 1/2/2020, 12:00:00 PM\n</document_metadata>\n\nVersion v2 paragraph one. delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon delta-falcon A unique sentence only in v2 one.",
+      "_distance": 0.6103606224060059,
+      "score": 0.38963937759399414
+    }
+  ],
+  "v1Identity": {
+    "docId": "a71ebaaa-a33a-43cb-85b3-142bc9a47e4f",
+    "versionId": "87607f4f-a986-4738-b465-b0c9fbbe17d2",
+    "versionCreatedAt": "2026-12-05T00:00:57.207Z"
+  },
+  "v2Identity": {
+    "docId": "a71ebaaa-a33a-43cb-85b3-142bc9a47e4f",
+    "versionId": "d5b82c05-cb03-449a-95f4-9287f9f4c8c0",
+    "versionCreatedAt": "2026-12-05T00:00:58.024Z",
+    "contentHash": "f5e9041e57ebcdb3ed594ab9128f2781c8c5f17914bfe70b2852c4b2fc0a4cb5"
+  },
+  "slugA": "acceptance-a-848b236c",
+  "slugB": "acceptance-b-848b236c",
+  "docpathA": "custom-documents/policy-848b236c.json",
+  "chat1Id": 11,
+  "chat2Id": 12,
+  "v1SourcesCount": 1,
+  "v2SourcesCount": 1
+}

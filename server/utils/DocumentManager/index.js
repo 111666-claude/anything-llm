@@ -74,6 +74,34 @@ class DocumentManager {
     );
     return pinnedDocs;
   }
+
+  /**
+   * Resolve the current document-version identity for pinned documents.
+   * Pinned docs bypass the vector DB (their full text is injected directly),
+   * so the citation they produce would otherwise carry no version triple.
+   * The map is keyed by the on-disk JSON's `location` (its docpath) and
+   * scoped to this manager's workspace - the same path in another workspace
+   * can never resolve here.
+   * @returns {Promise<Map<string, {docId: string, versionId: string, versionCreatedAt: string}>>}
+   */
+  async pinnedVersionMap() {
+    if (!this.workspace) return new Map();
+    const { Document } = require("../../models/documents");
+    const docs = await Document.where({
+      workspaceId: Number(this.workspace.id),
+      pinned: true,
+    });
+    const map = new Map();
+    for (const doc of docs) {
+      if (!doc.versionId) continue;
+      map.set(doc.docpath, {
+        docId: doc.docId,
+        versionId: doc.versionId,
+        versionCreatedAt: new Date(doc.versionCreatedAt).toISOString(),
+      });
+    }
+    return map;
+  }
 }
 
 module.exports.DocumentManager = DocumentManager;

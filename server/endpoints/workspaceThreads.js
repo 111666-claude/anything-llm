@@ -18,6 +18,7 @@ const {
 } = require("../utils/middleware/validWorkspace");
 const { WorkspaceChats } = require("../models/workspaceChats");
 const { User } = require("../models/user");
+const { Document } = require("../models/documents");
 const { convertToChatHistory } = require("../utils/helpers/chat/responses");
 const { getModelTag } = require("./utils");
 
@@ -157,7 +158,12 @@ function workspaceThreadEndpoints(app) {
           { id: "asc" }
         );
 
-        response.status(200).json({ history: convertToChatHistory(history) });
+        const currentVersionMap = await Document.currentVersionMap(
+          workspace.id
+        );
+        response.status(200).json({
+          history: convertToChatHistory(history, currentVersionMap),
+        });
       } catch (e) {
         console.error(e.message, e);
         response.sendStatus(500).end();

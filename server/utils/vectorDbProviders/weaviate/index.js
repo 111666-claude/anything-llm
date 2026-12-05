@@ -6,6 +6,7 @@ const { v4: uuidv4 } = require("uuid");
 const { toChunks, getEmbeddingEngineSelection } = require("../../helpers");
 const { camelCase } = require("../../helpers/camelcase");
 const { sourceIdentifier } = require("../../chats");
+const { VERSION_FIELDS, identityOverrides } = require("../../documentVersions");
 const { VectorDatabase } = require("../base");
 
 class Weaviate extends VectorDatabase {
@@ -220,10 +221,12 @@ class Weaviate extends VectorDatabase {
     try {
       const {
         pageContent,
-        docId,
         id: _id, // Weaviate will abort if `id` is present in properties
         ...metadata
       } = documentData;
+      // docId is both the document_vectors mapping key and an intentional
+      // citation identity field kept in the chunk metadata.
+      const docId = documentData.docId;
       if (!pageContent || pageContent.length == 0) return false;
 
       this.logger("Adding new vectorized document into namespace", namespace);
@@ -242,6 +245,7 @@ class Weaviate extends VectorDatabase {
 
           const { chunks } = cacheResult;
           const documentVectors = [];
+          const overrides = identityOverrides(documentData);
 
           for (const chunk of chunks) {
             const vectors = [];
@@ -249,9 +253,11 @@ class Weaviate extends VectorDatabase {
             // we need to assign the id of each chunk that is stored in the cached file.
             chunk.forEach((chunk) => {
               const id = uuidv4();
-              const flattenedMetadata = this.flattenObjectForWeaviate(
+              const cachedMetadata = this.flattenObjectForWeaviate(
                 chunk.properties ?? chunk.metadata
               );
+              for (const field of VERSION_FIELDS) delete cachedMetadata[field];
+              const flattenedMetadata = { ...cachedMetadata, ...overrides };
               documentVectors.push({ docId, vectorId: id });
               const vectorRecord = {
                 id,

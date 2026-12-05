@@ -2,6 +2,7 @@ const { v4: uuidv4 } = require("uuid");
 const moment = require("moment");
 const { isAbortError } = require("../abortSignals");
 const { safeJsonParse } = require("../../http");
+const { annotateSources } = require("../../documentVersions");
 
 /**
  * Extract reasoning content from a message or delta, checking all known field names.
@@ -195,7 +196,15 @@ function handleDefaultStreamResponseV2(response, stream, responseProps) {
   });
 }
 
-function convertToChatHistory(history = []) {
+/**
+ * Convert stored workspace/embed chat rows into the client chat-history shape.
+ * @param {Object[]} history - raw chat rows
+ * @param {Map<string, {versionId: string}>} [currentVersionMap] - optional
+ * docId -> current-version map for the workspace; when provided each citation
+ * is annotated with `versionStatus` (current|superseded|deleted|legacy) so a
+ * reader can tell whether the snapshot still matches the embedded document.
+ */
+function convertToChatHistory(history = [], currentVersionMap = null) {
   const formattedHistory = [];
   for (const record of history) {
     const { prompt, response, createdAt, feedbackScore = null, id } = record;
@@ -215,6 +224,14 @@ function convertToChatHistory(history = []) {
       continue;
     }
 
+    // Annotate a copy of the sources so the stored chat row's snapshot is never mutated.
+    const sources = currentVersionMap
+      ? annotateSources(
+          (data.sources || []).map((source) => ({ ...source })),
+          currentVersionMap
+        )
+      : data.sources || [];
+
     formattedHistory.push([
       {
         role: "user",
@@ -227,7 +244,7 @@ function convertToChatHistory(history = []) {
         type: data?.type || "chart",
         role: "assistant",
         content: data.text,
-        sources: data.sources || [],
+        sources,
         chatId: id,
         sentAt: moment(createdAt).unix(),
         feedbackScore,

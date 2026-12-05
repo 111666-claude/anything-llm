@@ -446,7 +446,12 @@ function apiWorkspaceEndpoints(app) {
           : await WorkspaceChats.forWorkspace(workspace.id, validLimit, {
               createdAt: validOrderBy,
             });
-        response.status(200).json({ history: convertToChatHistory(history) });
+        const currentVersionMap = await Document.currentVersionMap(
+          workspace.id
+        );
+        response.status(200).json({
+          history: convertToChatHistory(history, currentVersionMap),
+        });
       } catch (e) {
         console.error(e.message, e);
         response.sendStatus(500).end();
@@ -1019,6 +1024,10 @@ function apiWorkspaceEndpoints(app) {
               published: source.published,
               wordCount: source.wordCount,
               tokenCount: source.token_count_estimate,
+              // Immutable document-version identity of the live chunk.
+              docId: source.docId,
+              versionId: source.versionId,
+              versionCreatedAt: source.versionCreatedAt,
             },
             distance: source._distance,
             score: source.score,

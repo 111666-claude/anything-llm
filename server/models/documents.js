@@ -5,6 +5,10 @@ const { Telemetry } = require("./telemetry");
 const { EventLogs } = require("./eventLogs");
 const { safeJsonParse } = require("../utils/http");
 const { getModelTag } = require("../endpoints/utils");
+const {
+  mintVersionIdentity,
+  versionMetadata,
+} = require("../utils/documentVersions");
 
 const Document = {
   writable: ["pinned", "watched", "lastUpdatedAt"],
@@ -135,12 +139,19 @@ const Document = {
 
       const docId = uuidv4();
       const { pageContent: _pageContent, ...metadata } = data;
+      // Every embed gets an immutable version identity. It is written into the
+      // vector chunks (so citations carry it) and the document row (the
+      // authoritative current version used to flag stale citations).
+      const identity = mintVersionIdentity(docId, data.pageContent);
       const newDoc = {
         docId,
         filename,
         docpath: path,
         workspaceId: workspace.id,
         metadata: JSON.stringify(metadata),
+        versionId: identity.versionId,
+        contentHash: identity.contentHash,
+        versionCreatedAt: new Date(identity.versionCreatedAt),
       };
 
       emitProgress(workspace.slug, { type: "doc_starting", ...docProgress });
@@ -156,7 +167,7 @@ const Document = {
       try {
         ({ vectorized, error } = await VectorDb.addDocumentToNamespace(
           workspace.slug,
-          { ...data, docId },
+          { ...data, ...versionMetadata(identity) },
           path
         ));
       } catch (vectorizeError) {
@@ -329,6 +340,56 @@ const Document = {
       console.error(error.message);
       return false;
     }
+  },
+
+  /**
+   * Persist a freshly minted document version on an existing row. Used by the
+   * watched-document sync job, which replaces a document's vectors in place
+   * (same docId/docpath) when its source content changes. The row is the
+   * authoritative record of which version is currently embedded, so chat
+   * citations carrying an older versionId can be flagged as superseded.
+   * @param {number|string} id - workspace_documents.id
+   * @param {{docId: string, versionId: string, versionCreatedAt: string, contentHash: string}} identity
+   * @returns {Promise<boolean>}
+   */
+  setVersionIdentity: async function (id, identity = {}) {
+    if (!id || !identity?.versionId) return false;
+    try {
+      await prisma.workspace_documents.update({
+        where: { id: Number(id) },
+        data: {
+          versionId: identity.versionId,
+          contentHash: identity.contentHash ?? null,
+          versionCreatedAt: new Date(identity.versionCreatedAt),
+          lastUpdatedAt: new Date(),
+        },
+      });
+      return true;
+    } catch (error) {
+      console.error(error.message);
+      return false;
+    }
+  },
+
+  /**
+   * Build a docId -> current-version lookup for every document embedded in a
+   * workspace. Used to annotate historical citations with their version
+   * status; because the map only contains rows of the requested workspace,
+   * citations belonging to another workspace can never resolve as current.
+   * @param {number} workspaceId
+   * @returns {Promise<Map<string, {versionId: string|null, versionCreatedAt: string|null}>>}
+   */
+  currentVersionMap: async function (workspaceId) {
+    const docs = await this.where({ workspaceId: Number(workspaceId) });
+    const map = new Map();
+    for (const doc of docs)
+      map.set(doc.docId, {
+        versionId: doc.versionId ?? null,
+        versionCreatedAt: doc.versionCreatedAt
+          ? new Date(doc.versionCreatedAt).toISOString()
+          : null,
+      });
+    return map;
   },
   content: async function (docId) {
     if (!docId) throw new Error("No workspace docId provided!");

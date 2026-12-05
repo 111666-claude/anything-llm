@@ -2,6 +2,7 @@ const { v4: uuidv4 } = require("uuid");
 const { getVectorDbClass, resolveProviderConnector } = require("../helpers");
 const { addChatCostToMetrics } = require("../helpers/modelPricing");
 const { chatPrompt, sourceIdentifier } = require("./index");
+const { versionMetadata } = require("../documentVersions");
 const { EmbedChats } = require("../../models/embedChats");
 const {
   convertToPromptHistory,
@@ -96,12 +97,21 @@ async function streamChatWithForEmbed(
   } = prefetchedContext ??
   (await recentEmbedChatHistory(sessionId, embed, messageLimit));
 
+  // Full-text pinning bypasses vector search, so resolve the row's current
+  // version identity separately to bind the citation to an explicit version.
+  // Construct the manager lazily so a pre-fetched empty pin set pays no cost
+  // and does not require an LLM connector to expose promptWindowLimit().
+  let pinnedVersions = new Map();
   const pinnedDocs =
     prefetchedPinnedDocs ??
     (await new DocumentManager({
       workspace: embed.workspace,
       maxTokens: LLMConnector.promptWindowLimit(),
     }).pinnedDocs());
+  if (pinnedDocs.length > 0)
+    pinnedVersions = await new DocumentManager({
+      workspace: embed.workspace,
+    }).pinnedVersionMap();
   pinnedDocs.forEach((doc) => {
     const { pageContent, ...metadata } = doc;
     pinnedDocIdentifiers.push(sourceIdentifier(doc));
@@ -110,6 +120,7 @@ async function streamChatWithForEmbed(
       text:
         pageContent.slice(0, 1_000) + "...continued on in source document...",
       ...metadata,
+      ...versionMetadata(pinnedVersions.get(metadata.location ?? null)),
     });
   });
 

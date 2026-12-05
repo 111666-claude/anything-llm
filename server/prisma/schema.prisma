@@ -33,6 +33,16 @@ model workspace_documents {
   metadata             String?
   pinned               Boolean?              @default(false)
   watched              Boolean?              @default(false)
+  // Immutable identity of the exact document content currently embedded for
+  // this row. versionId is a random UUID minted on every embed/re-embed and
+  // is also stamped into every vector chunk + every chat citation, so a
+  // citation can never be mistaken for content from a different version.
+  versionId            String?
+  // Content hash (sha256 of pageContent) backing versionId; lets embeds and
+  // sync runs detect unchanged content without relying on string equality
+  // spread across every caller.
+  contentHash          String?
+  versionCreatedAt     DateTime?
   createdAt            DateTime              @default(now())
   lastUpdatedAt        DateTime              @default(now())
   workspace            workspaces            @relation(fields: [workspaceId], references: [id])

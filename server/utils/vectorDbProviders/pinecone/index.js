@@ -5,6 +5,7 @@ const { storeVectorResult, cachedVectorInformation } = require("../../files");
 const { v4: uuidv4 } = require("uuid");
 const { toChunks, getEmbeddingEngineSelection } = require("../../helpers");
 const { sourceIdentifier } = require("../../chats");
+const { VERSION_FIELDS, identityOverrides } = require("../../documentVersions");
 const { VectorDatabase } = require("../base");
 
 class PineconeDB extends VectorDatabase {
@@ -120,7 +121,10 @@ class PineconeDB extends VectorDatabase {
   ) {
     const { DocumentVectors } = require("../../../models/vectors");
     try {
-      const { pageContent, docId, ...metadata } = documentData;
+      const { pageContent, ...metadata } = documentData;
+      // docId is both the document_vectors mapping key and an intentional citation
+      // identity field, so keep a local reference while leaving it in chunk metadata.
+      const docId = documentData.docId;
       if (!pageContent || pageContent.length == 0) return false;
 
       this.logger("Adding new vectorized document into namespace", namespace);
@@ -131,14 +135,21 @@ class PineconeDB extends VectorDatabase {
           const pineconeNamespace = pineconeIndex.namespace(namespace);
           const { chunks } = cacheResult;
           const documentVectors = [];
+          const overrides = identityOverrides(documentData);
 
           for (const chunk of chunks) {
             // Before sending to Pinecone and saving the records to our db
             // we need to assign the id of each chunk that is stored in the cached file.
             const newChunks = chunk.map((chunk) => {
               const id = uuidv4();
+              const cachedMetadata = { ...chunk.metadata };
+              for (const field of VERSION_FIELDS) delete cachedMetadata[field];
               documentVectors.push({ docId, vectorId: id });
-              return { ...chunk, id };
+              return {
+                ...chunk,
+                id,
+                metadata: { ...cachedMetadata, ...overrides },
+              };
             });
             await pineconeNamespace.upsert([...newChunks]);
           }

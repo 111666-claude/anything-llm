@@ -12,6 +12,7 @@ jest.mock('../../../utils/DocumentManager', () => ({
   DocumentManager: class {
     constructor() {
       this.pinnedDocs = jest.fn().mockResolvedValue([]);
+      this.pinnedVersionMap = jest.fn().mockResolvedValue(new Map());
     }
   }
 }));

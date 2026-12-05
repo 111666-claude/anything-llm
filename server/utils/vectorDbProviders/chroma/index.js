@@ -6,6 +6,7 @@ const { v4: uuidv4 } = require("uuid");
 const { toChunks, getEmbeddingEngineSelection } = require("../../helpers");
 const { parseAuthHeader } = require("../../http");
 const { sourceIdentifier } = require("../../chats");
+const { VERSION_FIELDS, identityOverrides } = require("../../documentVersions");
 const { VectorDatabase } = require("../base");
 const COLLECTION_REGEX = new RegExp(
   /^(?!\d+\.\d+\.\d+\.\d+$)(?!.*\.\.)(?=^[a-zA-Z0-9][a-zA-Z0-9_-]{1,61}[a-zA-Z0-9]$).{3,63}$/
@@ -215,7 +216,10 @@ class Chroma extends VectorDatabase {
   ) {
     const { DocumentVectors } = require("../../../models/vectors");
     try {
-      const { pageContent, docId, ...metadata } = documentData;
+      const { pageContent, ...metadata } = documentData;
+      // docId is both the document_vectors mapping key and an intentional citation
+      // identity field, so keep a local reference while leaving it in chunk metadata.
+      const docId = documentData.docId;
       if (!pageContent || pageContent.length == 0) return false;
 
       this.logger("Adding new vectorized document into namespace", namespace);
@@ -230,6 +234,7 @@ class Chroma extends VectorDatabase {
           });
           const { chunks } = cacheResult;
           const documentVectors = [];
+          const overrides = identityOverrides(documentData);
 
           for (const chunk of chunks) {
             const submission = {
@@ -243,12 +248,14 @@ class Chroma extends VectorDatabase {
             // we need to assign the id of each chunk that is stored in the cached file.
             chunk.forEach((chunk) => {
               const id = uuidv4();
-              const { id: _id, ...metadata } = chunk.metadata;
+              const { id: _id, ...cachedMetadata } = chunk.metadata;
+              for (const field of VERSION_FIELDS) delete cachedMetadata[field];
+              const chunkMetadata = { ...cachedMetadata, ...overrides };
               documentVectors.push({ docId, vectorId: id });
               submission.ids.push(id);
               submission.embeddings.push(chunk.values);
-              submission.metadatas.push(metadata);
-              submission.documents.push(metadata.text);
+              submission.metadatas.push(chunkMetadata);
+              submission.documents.push(chunkMetadata.text);
             });
 
             await this.smartAdd(collection, submission);

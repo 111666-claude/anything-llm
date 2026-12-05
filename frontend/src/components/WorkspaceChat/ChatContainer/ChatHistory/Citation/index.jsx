@@ -111,19 +111,99 @@ export function SourceTypeCircle({
 export function combineLikeSources(sources) {
   const combined = {};
   sources.forEach((source) => {
-    const { id, title, text, chunkSource = "", score = null } = source;
+    const {
+      id,
+      title,
+      text,
+      chunkSource = "",
+      score = null,
+      docId = null,
+      versionId = null,
+      versionCreatedAt = null,
+      versionStatus = null,
+    } = source;
     if (combined.hasOwnProperty(title)) {
-      combined[title].chunks.push({ id, text, chunkSource, score });
+      combined[title].chunks.push({
+        id,
+        text,
+        chunkSource,
+        score,
+        docId,
+        versionId,
+        versionCreatedAt,
+        versionStatus,
+      });
       combined[title].references += 1;
     } else {
       combined[title] = {
         title,
-        chunks: [{ id, text, chunkSource, score }],
+        chunks: [
+          {
+            id,
+            text,
+            chunkSource,
+            score,
+            docId,
+            versionId,
+            versionCreatedAt,
+            versionStatus,
+          },
+        ],
         references: 1,
       };
     }
   });
   return Object.values(combined);
+}
+
+/**
+ * Aggregate the document-version status across all chunks of one combined
+ * citation. Worst (least trustworthy) status wins so a mixed group can never
+ * present stale evidence as fully current.
+ * @param {{chunks: {versionStatus?: string}[]}} source
+ * @returns {"current"|"superseded"|"deleted"|"legacy"|null}
+ */
+export function combinedVersionStatus(source) {
+  const statuses = (source?.chunks || [])
+    .map((chunk) => chunk?.versionStatus)
+    .filter(Boolean);
+  if (statuses.length === 0) return null;
+  const rank = { current: 0, legacy: 1, superseded: 2, deleted: 3 };
+  return statuses.reduce((worst, status) =>
+    (rank[status] ?? 1) > (rank[worst] ?? 1) ? status : worst
+  );
+}
+
+const VERSION_STATUS_STYLES = {
+  current: "bg-emerald-500/15 text-emerald-300 light:text-emerald-700",
+  superseded: "bg-amber-500/15 text-amber-300 light:text-amber-700",
+  deleted: "bg-red-500/15 text-red-300 light:text-red-700",
+  legacy: "bg-zinc-500/15 text-zinc-300 light:text-zinc-600",
+};
+
+/**
+ * Small badge stating which document version a citation belongs to and
+ * whether that version is still the one embedded in the workspace.
+ */
+export function VersionBadge({ status = null, shortId = null }) {
+  const { t } = useTranslation();
+  if (!status) return null;
+  const labelKey = `chat_window.citation_version_${status}`;
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-[2px] text-[10px] font-medium leading-3 ${
+        VERSION_STATUS_STYLES[status] || VERSION_STATUS_STYLES.legacy
+      }`}
+      data-version-status={status}
+    >
+      {t(labelKey)}
+      {shortId && (
+        <span className="font-mono opacity-80" title={shortId}>
+          {shortId.slice(0, 8)}
+        </span>
+      )}
+    </span>
+  );
 }
 
 export default function Citations({ sources = [] }) {
@@ -199,6 +279,8 @@ export function CitationDetailModal({ source, onClose }) {
   const { references, title, chunks } = source;
   const { isUrl, text: webpageUrl, href: linkTo } = parseChunkSource(source);
   const { t } = useTranslation();
+  const overallStatus = combinedVersionStatus(source);
+  const firstVersion = chunks?.find((chunk) => chunk?.versionId) || null;
 
   return (
     <Modal isOpen={!!source} onClose={onClose} size="lg">
@@ -221,41 +303,54 @@ export function CitationDetailModal({ source, onClose }) {
           )
         }
         subtitle={
-          references > 1 ? `Referenced ${references} times.` : undefined
+          <div className="flex flex-col gap-1">
+            {overallStatus && (
+              <VersionBadge
+                status={overallStatus}
+                shortId={firstVersion?.versionId ?? null}
+              />
+            )}
+            {references > 1 ? `Referenced ${references} times.` : undefined}
+          </div>
         }
         onClose={onClose}
       />
       <ModalBody>
-        {chunks.map(({ text, score }, idx) => (
-          <Fragment key={idx}>
-            <div className="text-zinc-100 light:text-slate-900">
-              <div className="flex flex-col w-full justify-start gap-y-1">
-                <p className="text-zinc-100 light:text-slate-900 whitespace-pre-line">
-                  {HTMLDecode(omitChunkHeader(text))}
-                </p>
+        {chunks.map(
+          ({ text, score, versionId = null, versionStatus = null }, idx) => (
+            <Fragment key={idx}>
+              <div className="text-zinc-100 light:text-slate-900">
+                <div className="flex flex-col w-full justify-start gap-y-1">
+                  {versionStatus && (
+                    <VersionBadge status={versionStatus} shortId={versionId} />
+                  )}
+                  <p className="text-zinc-100 light:text-slate-900 whitespace-pre-line">
+                    {HTMLDecode(omitChunkHeader(text))}
+                  </p>
 
-                {!!score && (
-                  <div className="w-full flex items-center text-xs text-zinc-400 light:text-slate-500 gap-x-2 cursor-default">
-                    <div
-                      data-tooltip-id="similarity-score"
-                      data-tooltip-content={`This is the semantic similarity score of this chunk of text compared to your query calculated by the vector database.`}
-                      className="flex items-center gap-x-1"
-                    >
-                      <Info size={14} />
-                      <p>
-                        {toPercentString(score)}{" "}
-                        {t("chat_window.similarity_match")}
-                      </p>
+                  {!!score && (
+                    <div className="w-full flex items-center text-xs text-zinc-400 light:text-slate-500 gap-x-2 cursor-default">
+                      <div
+                        data-tooltip-id="similarity-score"
+                        data-tooltip-content={`This is the semantic similarity score of this chunk of text compared to your query calculated by the vector database.`}
+                        className="flex items-center gap-x-1"
+                      >
+                        <Info size={14} />
+                        <p>
+                          {toPercentString(score)}{" "}
+                          {t("chat_window.similarity_match")}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
-            {idx !== chunks.length - 1 && (
-              <hr className="border-zinc-800 light:border-slate-200" />
-            )}
-          </Fragment>
-        ))}
+              {idx !== chunks.length - 1 && (
+                <hr className="border-zinc-800 light:border-slate-200" />
+              )}
+            </Fragment>
+          )
+        )}
       </ModalBody>
     </Modal>
   );

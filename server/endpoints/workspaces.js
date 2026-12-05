@@ -466,7 +466,14 @@ function workspaceEndpoints(app) {
         const history = multiUserMode(response)
           ? await WorkspaceChats.forWorkspaceByUser(workspace.id, user.id)
           : await WorkspaceChats.forWorkspace(workspace.id);
-        response.status(200).json({ history: convertToChatHistory(history) });
+        // Bind each citation to the document version currently embedded so
+        // stale/deleted evidence is explicitly marked instead of masquerading.
+        const currentVersionMap = await Document.currentVersionMap(
+          workspace.id
+        );
+        response.status(200).json({
+          history: convertToChatHistory(history, currentVersionMap),
+        });
       } catch (e) {
         console.error(e.message, e);
         response.sendStatus(500).end();

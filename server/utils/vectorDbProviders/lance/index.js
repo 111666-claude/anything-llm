@@ -5,6 +5,7 @@ const { SystemSettings } = require("../../../models/systemSettings");
 const { storeVectorResult, cachedVectorInformation } = require("../../files");
 const { v4: uuidv4 } = require("uuid");
 const { sourceIdentifier } = require("../../chats");
+const { VERSION_FIELDS, identityOverrides } = require("../../documentVersions");
 const { NativeEmbeddingReranker } = require("../../EmbeddingRerankers/native");
 const { VectorDatabase } = require("../base");
 const path = require("path");
@@ -261,12 +262,34 @@ class LanceDb extends VectorDatabase {
     const hasNamespace = await this.hasNamespace(namespace);
     if (hasNamespace) {
       const collection = await client.openTable(namespace);
+      await this.ensureIdentityColumns(collection);
       await collection.add(data);
       return true;
     }
 
     await client.createTable(namespace, data);
     return true;
+  }
+
+  /**
+   * LanceDB rejects inserts carrying fields absent from the table schema.
+   * Tables created before document-version identity existed therefore need
+   * the nullable identity columns added once, in place, before versioned
+   * chunks can be written. Existing legacy rows read these columns back as
+   * null, which the citation layer treats as "legacy version unknown".
+   * @param {import("@lancedb/lancedb").Table} collection
+   */
+  async ensureIdentityColumns(collection) {
+    const schema = await collection.schema();
+    const existing = new Set(schema.fields.map((field) => field.name));
+    const missing = VERSION_FIELDS.filter((name) => !existing.has(name));
+    if (missing.length === 0) return;
+    await collection.addColumns(
+      missing.map((name) => ({
+        name,
+        valueSql: "CAST(NULL AS STRING)",
+      }))
+    );
   }
 
   async hasNamespace(namespace = null) {
@@ -328,7 +351,11 @@ class LanceDb extends VectorDatabase {
   ) {
     const { DocumentVectors } = require("../../../models/vectors");
     try {
-      const { pageContent, docId, ...metadata } = documentData;
+      const { pageContent, ...metadata } = documentData;
+      // docId is both the document_vectors mapping key and an intentional
+      // citation identity field, so keep a local reference while leaving it in
+      // the chunk metadata that flows into citations.
+      const docId = documentData.docId;
       if (!pageContent || pageContent.length == 0) return false;
 
       this.logger("Adding new vectorized document into namespace", namespace);
@@ -339,11 +366,16 @@ class LanceDb extends VectorDatabase {
           const { chunks } = cacheResult;
           const documentVectors = [];
           const submissions = [];
+          // Cached chunks may belong to another workspace's version of the
+          // same docpath - always restamp them with this call's identity.
+          const overrides = identityOverrides(documentData);
 
           for (const chunk of chunks) {
             chunk.forEach((chunk) => {
               const id = uuidv4();
-              const { id: _id, ...metadata } = chunk.metadata;
+              const { id: _id, ...cachedMetadata } = chunk.metadata;
+              for (const field of VERSION_FIELDS) delete cachedMetadata[field];
+              const metadata = { ...cachedMetadata, ...overrides };
               documentVectors.push({ docId, vectorId: id });
               submissions.push({ id: id, vector: chunk.values, ...metadata });
             });

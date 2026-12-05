@@ -266,9 +266,12 @@ function browserExtensionEndpoints(app) {
           null,
           { id: "asc" }
         );
-        return response
-          .status(200)
-          .json({ history: convertToChatHistory(history) });
+        const currentVersionMap = await Document.currentVersionMap(
+          workspace.id
+        );
+        return response.status(200).json({
+          history: convertToChatHistory(history, currentVersionMap),
+        });
       } catch (error) {
         console.error(error);
         return response.status(500).json({ error: "Failed to load thread" });
