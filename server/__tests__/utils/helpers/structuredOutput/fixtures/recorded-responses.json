@@ -1,0 +1,40 @@
+{
+  "_comment": "Recorded model responses for structured-output contract tests. These represent the three observed production failure/success modes when a prompt only says 'return JSON'.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": { "type": "string", "maxLength": 120 },
+      "score": { "type": "number", "minimum": 0, "maximum": 100 },
+      "tags": {
+        "type": "array",
+        "items": { "type": "string" },
+        "maxItems": 10
+      },
+      "approved": { "type": "boolean" }
+    },
+    "required": ["title", "score", "tags", "approved"],
+    "additionalProperties": false
+  },
+  "recordings": {
+    "missingField": {
+      "description": "Model omitted the required 'approved' field",
+      "text": "{\"title\":\"Quarterly review\",\"score\":87,\"tags\":[\"finance\",\"q3\"]}"
+    },
+    "truncated": {
+      "description": "Model hit an output cap and emitted an incomplete JSON document",
+      "text": "{\"title\":\"Quarterly review\",\"score\":87,\"tags\":[\"finance\",\"q3\"],\"approved\":tru"
+    },
+    "wrappedInFence": {
+      "description": "Model wrapped the JSON in a markdown code fence despite instructions",
+      "text": "Here is the result:\n```json\n{\"title\":\"Quarterly review\",\"score\":87,\"tags\":[\"finance\"],\"approved\":true}\n```\nLet me know if you need changes."
+    },
+    "wrongType": {
+      "description": "Model returned score as a string instead of a number",
+      "text": "{\"title\":\"Quarterly review\",\"score\":\"high\",\"tags\":[],\"approved\":true}"
+    },
+    "correct": {
+      "description": "Complete, schema-valid response",
+      "text": "{\"title\":\"Quarterly review\",\"score\":87,\"tags\":[\"finance\",\"q3\"],\"approved\":true}"
+    }
+  }
+}

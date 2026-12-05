@@ -226,3 +226,51 @@ describe("GenericOpenAiLLM max_tokens payload", () => {
     expect(create.mock.calls[0][0].max_completion_tokens).toBe(256);
   });
 });
+
+describe("GenericOpenAiLLM structured outputs", () => {
+  const jsonSchema = {
+    type: "object",
+    properties: { title: { type: "string" } },
+    required: ["title"],
+  };
+
+  function stubCreate(provider) {
+    const create = jest.fn().mockResolvedValue({
+      choices: [{ message: { content: '{"title":"ok"}' } }],
+      usage: {},
+    });
+    provider.openai = { chat: { completions: { create } } };
+    return create;
+  }
+
+  it("reports no native support unless the opt-in ENV is set", () => {
+    delete process.env.GENERIC_OPENAI_STRUCTURED_OUTPUTS_ENABLED;
+    expect(new GenericOpenAiLLM().supportsStructuredOutputs()).toBe(false);
+    process.env.GENERIC_OPENAI_STRUCTURED_OUTPUTS_ENABLED = "true";
+    expect(new GenericOpenAiLLM().supportsStructuredOutputs()).toBe(true);
+  });
+
+  it("omits response_format without a jsonSchema option", async () => {
+    const provider = new GenericOpenAiLLM();
+    const create = stubCreate(provider);
+    await provider.getChatCompletion([], {});
+    expect(create.mock.calls[0][0]).not.toHaveProperty("response_format");
+  });
+
+  it("sends the schema as a json_schema response_format when requested", async () => {
+    const provider = new GenericOpenAiLLM();
+    const create = stubCreate(provider);
+    await provider.getChatCompletion([], { jsonSchema });
+
+    const payload = create.mock.calls[0][0];
+    expect(payload.response_format).toEqual({
+      type: "json_schema",
+      json_schema: {
+        name: "structured_response",
+        description: expect.any(String),
+        schema: jsonSchema,
+        strict: false,
+      },
+    });
+  });
+});

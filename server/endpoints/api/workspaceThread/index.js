@@ -14,6 +14,9 @@ const { WorkspaceChats } = require("../../../models/workspaceChats");
 const { User } = require("../../../models/user");
 const { ApiChatHandler } = require("../../../utils/chats/apiChatHandler");
 const { getModelTag } = require("../../utils");
+const {
+  parseStructuredOutputRequest,
+} = require("../../../utils/helpers/structuredOutput");
 
 function apiWorkspaceThreadEndpoints(app) {
   if (!app) return;
@@ -397,6 +400,7 @@ function apiWorkspaceThreadEndpoints(app) {
           userId,
           attachments = [],
           reset = false,
+          structuredOutput: rawStructuredOutput,
         } = reqBody(request);
         const workspace = await Workspace.get({ slug: String(slug) });
         if (!workspace) {
@@ -445,6 +449,20 @@ function apiWorkspaceThreadEndpoints(app) {
           return;
         }
 
+        const { contract: structuredOutput, error: schemaError } =
+          parseStructuredOutputRequest(rawStructuredOutput);
+        if (schemaError) {
+          response.status(400).json({
+            id: uuidv4(),
+            type: "abort",
+            textResponse: null,
+            sources: [],
+            close: true,
+            error: schemaError,
+          });
+          return;
+        }
+
         const user = userId ? await User.get({ id: Number(userId) }) : null;
         const result = await ApiChatHandler.chatSync({
           workspace,
@@ -454,7 +472,12 @@ function apiWorkspaceThreadEndpoints(app) {
           thread,
           attachments,
           reset,
+          structuredOutput,
         });
+        if (result?.statusCode) {
+          response.status(result.statusCode).json({ ...result });
+          return;
+        }
         await WorkspaceThread.autoRenameThread({
           thread,
           workspace,
@@ -586,6 +609,7 @@ function apiWorkspaceThreadEndpoints(app) {
           userId,
           attachments = [],
           reset = false,
+          structuredOutput: rawStructuredOutput,
         } = reqBody(request);
         const workspace = await Workspace.get({ slug: String(slug) });
         if (!workspace) {
@@ -628,6 +652,20 @@ function apiWorkspaceThreadEndpoints(app) {
             error: !message?.length
               ? "Message is empty"
               : `${resolvedMode} is not a valid mode.`,
+          });
+        }
+
+        // Streaming cannot guarantee a complete validated document, so refuse
+        // before SSE headers are flushed.
+        if (rawStructuredOutput !== undefined && rawStructuredOutput !== null) {
+          return response.status(400).json({
+            id: uuidv4(),
+            type: "abort",
+            textResponse: null,
+            sources: [],
+            close: true,
+            error:
+              "Structured output contracts are only available on the non-streaming chat endpoint.",
           });
         }
 

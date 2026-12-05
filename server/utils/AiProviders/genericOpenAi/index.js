@@ -111,6 +111,17 @@ class GenericOpenAiLLM {
     return "streamGetChatCompletion" in this;
   }
 
+  /**
+   * Whether this OpenAI-compatible endpoint can enforce a JSON Schema natively.
+   * Endpoints vary widely, so this is opt-in via an explicit env flag; when
+   * disabled the structured-output runner falls back to prompt guidance plus
+   * full server-side validation, which works against any chat endpoint.
+   * @returns {boolean}
+   */
+  supportsStructuredOutputs() {
+    return process.env.GENERIC_OPENAI_STRUCTURED_OUTPUTS_ENABLED === "true";
+  }
+
   static promptWindowLimit(_modelName) {
     const limit = process.env.GENERIC_OPEN_AI_MODEL_TOKEN_LIMIT || 4096;
     if (!limit || isNaN(Number(limit)))
@@ -238,7 +249,11 @@ class GenericOpenAiLLM {
 
   async getChatCompletion(
     messages = null,
-    { temperature = this.temperature, reasoningEffort = null } = {}
+    {
+      temperature = this.temperature,
+      reasoningEffort = null,
+      jsonSchema = null,
+    } = {}
   ) {
     const result = await LLMPerformanceMonitor.measureAsyncFunction(
       this.openai.chat.completions
@@ -248,6 +263,22 @@ class GenericOpenAiLLM {
           ...temperatureParam(temperature),
           ...maxTokensParam(this.maxTokens, GenericOpenAiLLM.maxTokensKey()),
           ...reasoningParams("generic-openai", reasoningEffort),
+          // Native structured outputs when the endpoint opted in. The response
+          // is still validated against the schema server-side after it lands.
+          ...(jsonSchema
+            ? {
+                response_format: {
+                  type: "json_schema",
+                  json_schema: {
+                    name: "structured_response",
+                    description:
+                      "Structured response constrained to the requested schema.",
+                    schema: jsonSchema,
+                    strict: false,
+                  },
+                },
+              }
+            : {}),
         })
         .catch((e) => {
           throw new Error(e.message);

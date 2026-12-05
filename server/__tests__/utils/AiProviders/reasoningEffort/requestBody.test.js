@@ -61,6 +61,40 @@ describe("OpenAiLLM reasoning request body", () => {
   );
 });
 
+describe("OpenAiLLM structured output request body", () => {
+  const jsonSchema = {
+    type: "object",
+    properties: { title: { type: "string" } },
+    required: ["title"],
+  };
+
+  it("advertises native structured output support", () => {
+    const { llm } = openAiWithCapturedBody("gpt-5.1");
+    expect(llm.supportsStructuredOutputs()).toBe(true);
+  });
+
+  it("omits text.format when no jsonSchema is supplied", async () => {
+    const { llm, body } = openAiWithCapturedBody("gpt-5.1");
+    await llm.getChatCompletion(messages, {});
+    expect(body()).not.toHaveProperty("text");
+  });
+
+  it("sends the schema via the Responses API text.format json_schema", async () => {
+    const { llm, body } = openAiWithCapturedBody("gpt-5.1");
+    await llm.getChatCompletion(messages, { jsonSchema });
+
+    expect(body().text).toEqual({
+      format: {
+        type: "json_schema",
+        name: "structured_response",
+        description: expect.any(String),
+        schema: jsonSchema,
+        strict: false,
+      },
+    });
+  });
+});
+
 describe("AnthropicLLM reasoning request body", () => {
   it("sends the effort as output_config", async () => {
     const { llm, body } = anthropicWithCapturedBody("claude-sonnet-5");

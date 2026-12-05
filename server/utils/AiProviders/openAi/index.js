@@ -62,6 +62,35 @@ class OpenAiLLM {
     return "streamGetChatCompletion" in this;
   }
 
+  /**
+   * Whether this connector can enforce a JSON Schema on the model output
+   * natively (OpenAI Structured Outputs via the Responses API).
+   * @returns {boolean}
+   */
+  supportsStructuredOutputs() {
+    return true;
+  }
+
+  /**
+   * Build the Responses API `text.format` payload for a JSON Schema contract.
+   * Strict mode is left off so the full limited schema vocabulary accepted by
+   * the API (additionalProperties, bounded sizes, etc.) can be requested; the
+   * server-side validator still verifies every field, type and size.
+   * @param {object} jsonSchema
+   * @returns {object}
+   */
+  #structuredTextFormat(jsonSchema) {
+    return {
+      format: {
+        type: "json_schema",
+        name: "structured_response",
+        description: "Structured response constrained to the requested schema.",
+        schema: jsonSchema,
+        strict: false,
+      },
+    };
+  }
+
   static promptWindowLimit(modelName) {
     return MODEL_MAP.get("openai", modelName) ?? 4_096;
   }
@@ -166,7 +195,11 @@ class OpenAiLLM {
 
   async getChatCompletion(
     messages = null,
-    { temperature = this.temperature, reasoningEffort = null } = {}
+    {
+      temperature = this.temperature,
+      reasoningEffort = null,
+      jsonSchema = null,
+    } = {}
   ) {
     if (!(await this.isValidChatCompletionModel(this.model)))
       throw new Error(
@@ -182,6 +215,11 @@ class OpenAiLLM {
           store: false,
           ...temperatureParam(this.#temperature(this.model, temperature)),
           ...reasoningParams("openai", reasoningEffort, this.model),
+          // Native structured outputs: the model is constrained to the schema
+          // and the output is still re-validated server-side after completion.
+          ...(jsonSchema
+            ? { text: this.#structuredTextFormat(jsonSchema) }
+            : {}),
         }
       ).catch((e) => {
         throw new Error(e.message);

@@ -19,6 +19,9 @@ const {
 const { ApiChatHandler } = require("../../../utils/chats/apiChatHandler");
 const { getModelTag } = require("../../utils");
 const {
+  parseStructuredOutputRequest,
+} = require("../../../utils/helpers/structuredOutput");
+const {
   workspaceDeletionProtection,
 } = require("../../../utils/middleware/workspaceDeletionProtection");
 
@@ -606,9 +609,9 @@ function apiWorkspaceEndpoints(app) {
     async (request, response) => {
       /*
    #swagger.tags = ['Workspaces']
-   #swagger.description = 'Execute a chat with a workspace'
+   #swagger.description = 'Execute a chat with a workspace. Add <code>structuredOutput</code> to require a machine-readable JSON document validated against a limited JSON Schema: the full model output is validated after completion, invalid results are retried up to <code>maxRetries</code> times (0-3, default 1), and failures are never saved to history or returned as success. Not available on streaming endpoints or @agent flows.'
    #swagger.requestBody = {
-       description: 'Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.',
+       description: 'Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.<br/><b>Structured output:</b> <code>structuredOutput.schema</code> must be a limited JSON Schema (root type object, types object/array/string/number/integer/boolean/null, bounded sizes); <code>maxRetries</code> (0-3, default 1) and <code>maxOutputBytes</code> (up to 100000) are optional.',
        required: true,
        content: {
          "application/json": {
@@ -628,7 +631,20 @@ function apiWorkspaceEndpoints(app) {
                  contentString: "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                }
              ],
-             reset: false
+             reset: false,
+             structuredOutput: {
+               schema: {
+                 type: "object",
+                 properties: {
+                   answer: { type: "string", maxLength: 500 },
+                   confidence: { type: "number", minimum: 0, maximum: 1 }
+                 },
+                 required: ["answer", "confidence"],
+                 additionalProperties: false
+               },
+               maxRetries: 2,
+               maxOutputBytes: 10000
+             }
            }
          }
        }
@@ -642,6 +658,8 @@ function apiWorkspaceEndpoints(app) {
               id: 'chat-uuid',
               type: "abort | textResponse",
               textResponse: "Response to your query",
+              structuredResponse: { "answer": "...", "confidence": 0.9 },
+              structuredOutput: { "validated": true, "attempts": 1, "native": false },
               sources: [{title: "anythingllm.txt", chunk: "This is a context chunk used in the answer of the prompt by the LLM,"}],
               close: true,
               error: "null | text string of the failure mode."
@@ -664,6 +682,7 @@ function apiWorkspaceEndpoints(app) {
           sessionId = null,
           attachments = [],
           reset = false,
+          structuredOutput: rawStructuredOutput,
         } = reqBody(request);
         const workspace = await Workspace.get({ slug: String(slug) });
 
@@ -697,6 +716,22 @@ function apiWorkspaceEndpoints(app) {
           return;
         }
 
+        // Validate the JSON-Schema contract up front so a malformed contract
+        // is a 400 rather than a wasted model call.
+        const { contract: structuredOutput, error: schemaError } =
+          parseStructuredOutputRequest(rawStructuredOutput);
+        if (schemaError) {
+          response.status(400).json({
+            id: uuidv4(),
+            type: "abort",
+            textResponse: null,
+            sources: [],
+            close: true,
+            error: schemaError,
+          });
+          return;
+        }
+
         const result = await ApiChatHandler.chatSync({
           workspace,
           message,
@@ -706,7 +741,15 @@ function apiWorkspaceEndpoints(app) {
           sessionId: !!sessionId ? String(sessionId) : null,
           attachments,
           reset,
+          structuredOutput,
         });
+
+        // Structured failures carry an explicit status (400 incompatibility,
+        // 422 validation exhausted) and never masquerade as a 200 success.
+        if (result?.statusCode) {
+          response.status(result.statusCode).json({ ...result });
+          return;
+        }
 
         await Telemetry.sendTelemetry("sent_chat", {
           LLMSelection:
@@ -819,6 +862,7 @@ function apiWorkspaceEndpoints(app) {
           sessionId = null,
           attachments = [],
           reset = false,
+          structuredOutput: rawStructuredOutput,
         } = reqBody(request);
         const workspace = await Workspace.get({ slug: String(slug) });
 
@@ -848,6 +892,21 @@ function apiWorkspaceEndpoints(app) {
             error: !message?.length
               ? "Message is empty"
               : `${resolvedMode} is not a valid mode.`,
+          });
+          return;
+        }
+
+        // Reject a streaming structured request before SSE headers are flushed
+        // so the caller gets a normal JSON 400, not an event stream.
+        if (rawStructuredOutput !== undefined && rawStructuredOutput !== null) {
+          response.status(400).json({
+            id: uuidv4(),
+            type: "abort",
+            textResponse: null,
+            sources: [],
+            close: true,
+            error:
+              "Structured output contracts are only available on the non-streaming chat endpoint (POST /v1/workspace/:slug/chat).",
           });
           return;
         }

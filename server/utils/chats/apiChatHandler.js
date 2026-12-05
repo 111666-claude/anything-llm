@@ -26,6 +26,9 @@ const {
   isWithin,
   sanitizeFileName,
 } = require("../files");
+const {
+  runStructuredCompletion,
+} = require("../helpers/structuredOutput/runner");
 /**
  * @typedef ResponseObject
  * @property {string} id - uuid of response
@@ -128,6 +131,37 @@ function generatedImageOutputs(agentHandler) {
 }
 
 /**
+ * Build a terminal structured-output failure response. These are never
+ * persisted as chat history and never reported as success; the HTTP layer maps
+ * `statusCode` (400 for incompatibility/contract errors, 422 for exhausted
+ * validation retries).
+ * @param {string} uuid
+ * @param {{message: string, statusCode?: number, failures?: object[], attempts?: number}} failure
+ * @returns {ResponseObject & {statusCode: number, structuredOutput: object}}
+ */
+function structuredFailureResponse(
+  uuid,
+  { message, statusCode = 422, failures = [], attempts = 0 }
+) {
+  return {
+    id: uuid,
+    type: "abort",
+    textResponse: null,
+    structuredResponse: null,
+    sources: [],
+    close: true,
+    error: message,
+    statusCode,
+    metrics: {},
+    structuredOutput: {
+      validated: false,
+      attempts,
+      failures,
+    },
+  };
+}
+
+/**
  * Handle synchronous chats with your workspace via the developer API endpoint
  * @param {{
  *  workspace: import("@prisma/client").workspaces,
@@ -138,6 +172,7 @@ function generatedImageOutputs(agentHandler) {
  *  sessionId: string|null,
  *  attachments: { name: string; mime: string; contentString: string }[],
  *  reset: boolean,
+ *  structuredOutput: {schema: object, maxRetries: number, maxOutputBytes: number}|null,
  * }} parameters
  * @returns {Promise<ResponseObject>}
  */
@@ -150,6 +185,7 @@ async function chatSync({
   sessionId = null,
   attachments = [],
   reset = false,
+  structuredOutput = null,
 }) {
   const uuid = uuidv4();
   const chatMode = mode ?? workspace?.chatMode ?? "automatic";
@@ -195,6 +231,19 @@ async function chatSync({
       chatMode,
     })
   ) {
+    // Agent tool flows produce thoughts, tool calls and multi-part outputs, not
+    // a single schema-bound document - there is no point validating them as
+    // JSON. Refuse explicitly rather than silently ignoring the contract.
+    if (structuredOutput) {
+      return structuredFailureResponse(uuid, {
+        message:
+          "Structured output contracts are not supported for @agent invocations or agent tool flows. Use a regular chat mode without an agent, or remove structuredOutput from the request.",
+        statusCode: 400,
+        failures: [],
+        attempts: 0,
+      });
+    }
+
     await Telemetry.sendTelemetry("agent_chat_started");
 
     // Initialize the EphemeralAgentHandler to handle non-continuous
@@ -280,6 +329,24 @@ async function chatSync({
     const textResponse =
       workspace?.queryRefusalResponse ??
       "There is no relevant information in this workspace to answer your query.";
+
+    // A refusal string can never satisfy a JSON Schema contract. Do not save it
+    // as history and do not return it as a successful structured response.
+    if (structuredOutput) {
+      return structuredFailureResponse(uuid, {
+        message:
+          "Structured output could not be produced: no relevant information was found in the workspace for the query.",
+        statusCode: 422,
+        failures: [
+          {
+            attempt: 1,
+            error: "query-mode refusal: no embeddings",
+            path: null,
+          },
+        ],
+        attempts: 1,
+      });
+    }
 
     await WorkspaceChats.new({
       workspaceId: workspace.id,
@@ -408,6 +475,20 @@ async function chatSync({
       workspace?.queryRefusalResponse ??
       "There is no relevant information in this workspace to answer your query.";
 
+    // Same rule as the embedding-less refusal: a prose refusal cannot fulfill
+    // a machine-readable contract, so fail the request instead of persisting it.
+    if (structuredOutput) {
+      return structuredFailureResponse(uuid, {
+        message:
+          "Structured output could not be produced: no relevant context chunks were found for the query.",
+        statusCode: 422,
+        failures: [
+          { attempt: 1, error: "query-mode refusal: no context", path: null },
+        ],
+        attempts: 1,
+      });
+    }
+
     await WorkspaceChats.new({
       workspaceId: workspace.id,
       prompt: message,
@@ -451,6 +532,66 @@ async function chatSync({
     },
     rawHistory
   );
+
+  // Structured output path: run the schema-bound completion with bounded
+  // retries. Invalid or truncated output is never saved to history and never
+  // returned as success - the call resolves only with a validated document.
+  if (structuredOutput) {
+    let structuredResult;
+    try {
+      structuredResult = await runStructuredCompletion({
+        connector: LLMConnector,
+        messages,
+        contract: structuredOutput,
+        completionOptions: { user: user },
+      });
+    } catch (failure) {
+      return structuredFailureResponse(uuid, failure);
+    }
+
+    const performanceMetrics = addChatCostToMetrics(structuredResult.metrics, {
+      routingMetadata,
+      workspace,
+      connector: LLMConnector,
+    });
+    const { chat } = await WorkspaceChats.new({
+      workspaceId: workspace.id,
+      prompt: message,
+      response: {
+        text: structuredResult.textResponse,
+        sources,
+        attachments,
+        type: chatMode,
+        metrics: performanceMetrics,
+        structuredOutput: {
+          schema: structuredOutput.schema,
+          attempts: structuredResult.attempts,
+          native: structuredResult.native,
+          validated: true,
+        },
+      },
+      threadId: thread?.id || null,
+      apiSessionId: sessionId,
+      user,
+    });
+
+    return {
+      id: uuid,
+      type: "textResponse",
+      close: true,
+      error: null,
+      chatId: chat.id,
+      textResponse: structuredResult.textResponse,
+      structuredResponse: structuredResult.data,
+      structuredOutput: {
+        attempts: structuredResult.attempts,
+        native: structuredResult.native,
+        validated: true,
+      },
+      sources,
+      metrics: performanceMetrics,
+    };
+  }
 
   // Send the text completion.
   const { textResponse, metrics: completionMetrics } =
@@ -518,6 +659,7 @@ async function chatSync({
  *  onAgentReady: ((agentHandler: EphemeralAgentHandler) => Promise<void>|void)|null,
  *  userSlashCommands: boolean,
  *  reset: boolean,
+ *  structuredOutput: {schema: object, maxRetries: number, maxOutputBytes: number}|null,
  * }} parameters - userSlashCommands expands only the user's own slash command presets instead of every user's
  * @returns {Promise<VoidFunction>}
  */
@@ -535,9 +677,29 @@ async function streamChat({
   onAgentReady = null,
   userSlashCommands = false,
   reset = false,
+  structuredOutput = null,
 }) {
   const uuid = uuidv4();
   const chatMode = mode ?? workspace?.chatMode ?? "automatic";
+
+  // Structured contracts require the complete, re-validated document before
+  // anything is returned or persisted. A token stream cannot offer that
+  // guarantee, so streaming is refused explicitly instead of returning
+  // half-formed JSON. Callers use the non-streaming chat endpoint instead.
+  if (structuredOutput) {
+    writeResponseChunk(response, {
+      id: uuid,
+      type: "abort",
+      textResponse: null,
+      sources: [],
+      close: true,
+      error:
+        "Structured output contracts are only available on the non-streaming chat endpoint (POST /v1/workspace/:slug/chat). Remove structuredOutput from the request or call the non-streaming endpoint.",
+      statusCode: 400,
+      structuredOutput: { validated: false, attempts: 0, failures: [] },
+    });
+    return;
+  }
 
   // If the user wants to reset the chat history we do so pre-flight
   // and continue execution. If no message is provided then the user intended
