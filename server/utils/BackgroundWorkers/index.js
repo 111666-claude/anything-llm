@@ -26,6 +26,12 @@ class BackgroundService {
   // it tries to write the result back (prisma.update on a missing row).
   #scheduledJobWorkers = new Map();
 
+  // Periodically expires pending tool approvals whose TTL elapsed while the
+  // waiting worker was alive (the worker also self-expires, but the sweep
+  // covers workers that died without polling).
+  #approvalSweepTimer = null;
+  static APPROVAL_SWEEP_INTERVAL_MS = 60 * 1000;
+
   #alwaysRunJobs = [
     {
       name: "cleanup-orphan-documents",
@@ -107,6 +113,9 @@ class BackgroundService {
     const { DocumentSyncQueue } = require("../../models/documentSyncQueue");
     const { SystemSettings } = require("../../models/systemSettings");
     const { ScheduledJobRun } = require("../../models/scheduledJobRun");
+    const {
+      ScheduledJobToolApproval,
+    } = require("../../models/scheduledJobToolApproval");
 
     this.documentSyncEnabled = await DocumentSyncQueue.enabled();
     this.memoryExtractionEnabled = await SystemSettings.autoMemoriesEnabled();
@@ -118,6 +127,18 @@ class BackgroundService {
         `Marked ${orphanedCount} orphaned scheduled job run(s) as failed`
       );
     }
+
+    // A restart can never resume a paused tool call (the worker holding the
+    // call is gone), so every pending approval left behind is expired, even
+    // rows still within their TTL. The periodic sweep below then handles TTL
+    // expiries during normal operation.
+    const expiredOnBoot = await ScheduledJobToolApproval.expireAllPending();
+    if (expiredOnBoot > 0) {
+      this.#log(
+        `Expired ${expiredOnBoot} stale scheduled job tool approval(s) on startup`
+      );
+    }
+    this.#startApprovalSweep();
 
     const jobsToRun = this.jobs();
 
@@ -151,6 +172,32 @@ class BackgroundService {
       this.#scheduledJobTimers.delete(id);
     }
     this.#scheduledJobQueue.clear();
+    if (this.#approvalSweepTimer) {
+      clearInterval(this.#approvalSweepTimer);
+      this.#approvalSweepTimer = null;
+    }
+  }
+
+  /**
+   * Periodically move TTL-expired pending tool approvals to `expired`. The
+   * waiting worker self-expires as well; this sweep is the guarantee for
+   * workers that died or are stuck, and keeps the UI actionable set accurate.
+   */
+  #startApprovalSweep() {
+    if (this.#approvalSweepTimer) return;
+    const {
+      ScheduledJobToolApproval,
+    } = require("../../models/scheduledJobToolApproval");
+    this.#approvalSweepTimer = setInterval(async () => {
+      try {
+        const count = await ScheduledJobToolApproval.expireDue();
+        if (count > 0) this.#log(`Expired ${count} timed-out tool approval(s)`);
+      } catch (error) {
+        this.logger?.error?.(`Approval sweep failed: ${error.message}`);
+      }
+    }, BackgroundService.APPROVAL_SWEEP_INTERVAL_MS);
+    // Don't keep the process alive solely for the sweep.
+    this.#approvalSweepTimer.unref?.();
   }
 
   async stop() {
@@ -380,7 +427,6 @@ class BackgroundService {
     }
     return killed;
   }
-
   /**
    * Enqueue a scheduled job for execution. Called by both the cron timer
    * (in addScheduledJob) and the manual trigger endpoint. ScheduledJobRun.start()

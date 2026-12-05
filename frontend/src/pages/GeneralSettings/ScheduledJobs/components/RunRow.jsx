@@ -35,8 +35,11 @@ export default function RunRow({ run, jobId, onKilled }) {
   const navigate = useNavigate();
   const [killing, setKilling] = useState(false);
   const unreadAndTerminal =
-    !run.readAt && !["running", "queued"].includes(run.status);
-  const isKillable = ["running", "queued"].includes(run.status);
+    !run.readAt &&
+    !["running", "queued", "waiting_approval"].includes(run.status);
+  const isKillable = ["running", "queued", "waiting_approval"].includes(
+    run.status
+  );
 
   const handleKill = async (e) => {
     e.stopPropagation();

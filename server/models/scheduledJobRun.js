@@ -4,6 +4,9 @@ const ScheduledJobRun = {
   statuses: {
     queued: "queued",
     running: "running",
+    // The worker is alive but paused inside a protected tool call, waiting
+    // for a human approval decision stored in scheduled_job_tool_approvals.
+    waiting_approval: "waiting_approval",
     completed: "completed",
     failed: "failed",
     timed_out: "timed_out",
@@ -12,8 +15,9 @@ const ScheduledJobRun = {
   // Non-terminal statuses — a row in any of these states is considered
   // "in flight" for dedup purposes. The parent claims a row as `queued`
   // when enqueuing; the worker transitions it to `running` once it
-  // actually begins executing (it may sit in p-queue first).
-  nonTerminalStatuses: ["queued", "running"],
+  // actually begins executing (it may sit in p-queue first), and to
+  // `waiting_approval` while a protected tool call is held for a human.
+  nonTerminalStatuses: ["queued", "running", "waiting_approval"],
 
   /**
    * Claim a new run for a job. At most one in-flight run per job is allowed —
@@ -77,6 +81,52 @@ const ScheduledJobRun = {
     } catch (error) {
       console.error(
         "Failed to transition scheduled job run to running:",
+        error.message
+      );
+      return false;
+    }
+  },
+
+  /**
+   * Transition a running run into `waiting_approval` while the worker is
+   * paused on a protected tool call. Filtered update means a run that was
+   * killed/failed in the meantime is left untouched.
+   * @param {number} id - scheduled_job_runs.id
+   * @returns {Promise<boolean>}
+   */
+  markWaitingApproval: async function (id) {
+    try {
+      const result = await prisma.scheduled_job_runs.updateMany({
+        where: { id: Number(id), status: this.statuses.running },
+        data: { status: this.statuses.waiting_approval },
+      });
+      return result.count > 0;
+    } catch (error) {
+      console.error(
+        "Failed to transition scheduled job run to waiting_approval:",
+        error.message
+      );
+      return false;
+    }
+  },
+
+  /**
+   * Move a `waiting_approval` run back to `running` once a human decision
+   * has unblocked the paused tool call. Only the waiting state can resume —
+   * a run that was killed while waiting stays terminal.
+   * @param {number} id - scheduled_job_runs.id
+   * @returns {Promise<boolean>}
+   */
+  resumeRunning: async function (id) {
+    try {
+      const result = await prisma.scheduled_job_runs.updateMany({
+        where: { id: Number(id), status: this.statuses.waiting_approval },
+        data: { status: this.statuses.running },
+      });
+      return result.count > 0;
+    } catch (error) {
+      console.error(
+        "Failed to resume scheduled job run from waiting_approval:",
         error.message
       );
       return false;
@@ -300,8 +350,11 @@ const ScheduledJobRun = {
   },
 
   /**
-   * Mark all orphaned in-flight runs (queued or running) as failed — used on
-   * cold startup to recover rows whose owning worker died with the server.
+   * Mark all orphaned in-flight runs (queued, running or waiting_approval) as
+   * failed — used on cold startup to recover rows whose owning worker died
+   * with the server. Pending approvals belonging to those runs are expired
+   * separately by ScheduledJobToolApproval.expireDue() so no paused call can
+   * ever be resumed after a restart.
    */
   failOrphanedRuns: async function () {
     try {

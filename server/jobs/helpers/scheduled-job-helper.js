@@ -105,8 +105,42 @@ async function sendWebPushNotification(job, runId, textResponse, logFn) {
   }
 }
 
+/**
+ * Send a web push notification when a protected tool call pauses for human
+ * approval. Without it, an unattended run could wait out its full TTL before
+ * anyone knows a decision is needed.
+ * @param {object} job - The scheduled job object.
+ * @param {string} runId - The ID of the scheduled job run.
+ * @param {{toolName: string, argsSummary: string}} approval
+ * @param {function} logFn
+ * @returns {Promise<void>}
+ */
+async function sendApprovalPushNotification(job, runId, approval, logFn) {
+  try {
+    const {
+      pushNotificationService,
+    } = require("../../utils/PushNotifications/index.js");
+    await pushNotificationService.loadSubscriptions();
+    await pushNotificationService.sendNotification({
+      to: "primary",
+      payload: {
+        title: `${job.name} needs approval`,
+        body: truncateNotificationBody(
+          `${approval.toolName}: ${approval.argsSummary}`
+        ),
+        data: {
+          onClickUrl: `/settings/scheduled-jobs/${job.id}/runs/${runId}`,
+        },
+      },
+    });
+  } catch (pushError) {
+    logFn(`Failed to send approval push notification: ${pushError.message}`);
+  }
+}
+
 module.exports = {
   sendWebPushNotification,
+  sendApprovalPushNotification,
   SCHEDULED_JOB_TIMEOUT_MS,
   agentActionCb,
 };

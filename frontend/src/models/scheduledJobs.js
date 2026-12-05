@@ -122,6 +122,30 @@ const ScheduledJobs = {
       .then((res) => res.json())
       .catch((e) => ({ success: false, error: e.message }));
   },
+
+  listApprovals: async function () {
+    return await fetch(`${API_BASE}/scheduled-jobs/approvals`, {
+      headers: baseHeaders(),
+    })
+      .then((res) => res.json())
+      .catch(() => ({ approvals: [] }));
+  },
+
+  decideApproval: async function (approvalId, decision, note = null) {
+    return await fetch(
+      `${API_BASE}/scheduled-jobs/approvals/${approvalId}/${decision}`,
+      {
+        method: "POST",
+        headers: baseHeaders(),
+        body: JSON.stringify({ note }),
+      }
+    )
+      .then(async (res) => {
+        const data = await res.json();
+        return { ...data, ok: res.ok };
+      })
+      .catch((e) => ({ success: false, error: e.message }));
+  },
 };
 
 export default ScheduledJobs;

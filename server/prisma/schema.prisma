@@ -417,15 +417,43 @@ model scheduled_jobs {
 model scheduled_job_runs {
   id          Int            @id @default(autoincrement())
   jobId       Int
-  status      String         @default("queued") // queued | running | completed | failed | timed_out — model always sets explicitly
+  status      String         @default("queued") // queued | running | waiting_approval | completed | failed | timed_out — model always sets explicitly
   result      String? // JSON execution trace
   error       String?
   startedAt   DateTime       @default(now())
   completedAt DateTime?
   readAt      DateTime? // null = unread
   job         scheduled_jobs @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  approvals   scheduled_job_tool_approvals[]
 
   @@index([jobId])
+}
+
+// Pending human approval for a side-effecting (protected) tool call made by a
+// scheduled job run. The worker process pauses at the tool call and polls this
+// row until an authorized user approves/denies it, or it expires. A row is
+// consumed at most once: the first terminal decision (approve/deny/expire)
+// wins via an atomic filtered update, and restart/delete can never resume a
+// call because the worker holding the approval token is gone.
+model scheduled_job_tool_approvals {
+  id           Int                @id @default(autoincrement())
+  runId        Int
+  toolName     String
+  // Human-readable summary of the call arguments (truncated, no secrets)
+  argsSummary  String
+  // Full tool arguments, JSON-stringified, so an approved call resumes with
+  // exactly the arguments the model produced.
+  argsJson     String
+  status       String             @default("pending") // pending | approved | denied | expired
+  expiresAt    DateTime
+  decidedAt    DateTime?
+  decidedBy    Int?
+  decisionNote String?
+  createdAt    DateTime           @default(now())
+  run          scheduled_job_runs @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@index([status, expiresAt])
 }
 
 model memories {

@@ -5,9 +5,13 @@ const {
   agentActionCb,
   SCHEDULED_JOB_TIMEOUT_MS,
   sendWebPushNotification,
+  sendApprovalPushNotification,
 } = require("./helpers/scheduled-job-helper.js");
 const { ScheduledJob } = require("../models/scheduledJob.js");
 const { ScheduledJobRun } = require("../models/scheduledJobRun.js");
+const {
+  installScheduledJobApprovalGate,
+} = require("../utils/agents/scheduledJobApprovalGate.js");
 
 /** Status of the scheduled job run @type {'success' | 'failed' | 'timed_out' | 'not_found' | 'killed' | undefined} */
 let status;
@@ -16,7 +20,15 @@ let runId = null;
 process.on("SIGTERM", async () => {
   status = "killed";
   log("Received SIGTERM, marking job as killed by user");
-  if (runId) await ScheduledJobRun.kill(runId);
+  if (runId) {
+    const {
+      ScheduledJobToolApproval,
+    } = require("../models/scheduledJobToolApproval.js");
+    // The paused call dies with this worker — never leave an approval that
+    // could be mistaken for actionable after the run is gone.
+    await ScheduledJobToolApproval.expireForRun(runId);
+    await ScheduledJobRun.kill(runId);
+  }
   conclude();
 });
 
@@ -73,14 +85,19 @@ process.on("message", async (payload) => {
       toolOverrides,
     });
 
-    // Auto-approve all tool invocations when running a scheduled job
-    agentHandler.aibitat.requestToolApproval = async () => {
-      log("Tool approval requested for scheduled job, auto-approving");
-      return {
-        approved: true,
-        message: "Auto-approved by scheduled job runner.",
-      };
-    };
+    // Tool approval policy for unattended runs:
+    // - Non-protected (no side effect) tools keep the previous auto-approve
+    //   behavior via the gate's requestToolApproval implementation.
+    // - Protected (side-effecting, e.g. email-sending) tools are wrapped so the
+    //   run pauses into a persisted pending approval and only resumes the same
+    //   call once, after an authorized user approves it. Denial, expiry, job
+    //   deletion and server restarts can never execute the tool.
+    installScheduledJobApprovalGate(agentHandler.aibitat, {
+      runId,
+      log,
+      onApprovalCreated: (approval) =>
+        sendApprovalPushNotification(job, runId, approval, log),
+    });
 
     // Capture tool results for the execution trace
     agentHandler.aibitat.onToolCallResult(
@@ -94,14 +111,30 @@ process.on("message", async (payload) => {
       }
     );
 
+    // Timeout only counts time the agent is actually executing. While the run
+    // is `waiting_approval` the worker is parked on a human, so the execution
+    // deadline is paused until the run resumes.
     const startTime = Date.now();
+    let activeMs = 0;
+    let lastTick = startTime;
     await Promise.race([
       agentHandler.startAgentCluster(),
       new Promise((_, reject) => {
-        timeoutId = setTimeout(
-          () => reject(new Error("SCHEDULED_JOB_TIMEOUT")),
-          SCHEDULED_JOB_TIMEOUT_MS
-        );
+        const tick = async () => {
+          const now = Date.now();
+          const run = await ScheduledJobRun.get({ id: Number(runId) });
+          if (run?.status !== ScheduledJobRun.statuses.waiting_approval) {
+            activeMs += now - lastTick;
+          }
+          lastTick = now;
+          if (activeMs >= SCHEDULED_JOB_TIMEOUT_MS) {
+            timeoutId = null;
+            reject(new Error("SCHEDULED_JOB_TIMEOUT"));
+            return;
+          }
+          timeoutId = setTimeout(tick, 1000);
+        };
+        timeoutId = setTimeout(tick, 1000);
       }),
     ]).finally(() => {
       if (!timeoutId) return;
@@ -137,6 +170,15 @@ process.on("message", async (payload) => {
       errorMessage = error.message;
     }
   } finally {
+    // Any approval still waiting when this worker exits can never be resumed
+    // (the call lives only in this process), so expire it before finalizing.
+    if (runId) {
+      const {
+        ScheduledJobToolApproval,
+      } = require("../models/scheduledJobToolApproval.js");
+      await ScheduledJobToolApproval.expireForRun(runId);
+    }
+
     switch (status) {
       case "not_found":
         await ScheduledJobRun.failIfNotTerminal(runId, "Job no longer exists");

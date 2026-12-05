@@ -26,6 +26,10 @@ function getStatusesMap(t) {
       text: t("scheduledJobs.status.running"),
       style: "italic text-zinc-400 light:text-slate-600",
     },
+    waiting_approval: {
+      text: t("scheduledJobs.status.waiting_approval"),
+      style: "italic text-amber-400 light:text-amber-600",
+    },
     queued: {
       text: t("scheduledJobs.status.queued"),
       style: "italic text-zinc-400 light:text-slate-600",

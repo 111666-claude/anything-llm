@@ -1,5 +1,8 @@
 const { ScheduledJob } = require("../models/scheduledJob");
 const { ScheduledJobRun } = require("../models/scheduledJobRun");
+const {
+  ScheduledJobToolApproval,
+} = require("../models/scheduledJobToolApproval");
 const { validatedRequest } = require("../utils/middleware/validatedRequest");
 const { isSingleUserMode } = require("../utils/middleware/multiUserProtected");
 const { reqBody, safeJsonParse } = require("../utils/http");
@@ -45,12 +48,16 @@ function scheduledJobEndpoints(app) {
         }
 
         const job = await ScheduledJob.get({ id: run.jobId });
+        const approvals = await ScheduledJobToolApproval.where({
+          runId: run.id,
+        });
         return response.status(200).json({
           run: {
             ...run,
             result: safeJsonParse(run.result, null),
           },
           job,
+          approvals,
         });
       } catch (e) {
         console.error(e.message, e);
@@ -94,11 +101,18 @@ function scheduledJobEndpoints(app) {
           });
           if (!run)
             return response.status(404).json({ error: "Run not found" });
-          if (!["queued", "running"].includes(run.status)) {
+          if (!["queued", "running", "waiting_approval"].includes(run.status)) {
             return response.status(400).json({
-              error: "Only running or queued jobs can be killed",
+              error:
+                "Only running, waiting-for-approval or queued jobs can be killed",
             });
           }
+
+          // A killed run can never resume a paused protected tool call.
+          const {
+            ScheduledJobToolApproval,
+          } = require("../models/scheduledJobToolApproval");
+          await ScheduledJobToolApproval.expireForRun(run.id);
 
           backgroundService.killRun(run.jobId, run.id);
           // Windows terminates workers without running their SIGTERM handler.
@@ -106,6 +120,78 @@ function scheduledJobEndpoints(app) {
           return response.status(200).json({ success: true });
         }
       } catch {
+        response.sendStatus(500);
+      }
+    }
+  );
+
+  // List all pending tool approvals across runs (for a global approval queue)
+  app.get(
+    "/scheduled-jobs/approvals",
+    [validatedRequest, isSingleUserMode],
+    async (_request, response) => {
+      try {
+        const approvals = await ScheduledJobToolApproval.where({
+          status: ScheduledJobToolApproval.statuses.pending,
+        });
+        return response.status(200).json({ approvals });
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500);
+      }
+    }
+  );
+
+  // Approve or deny a pending protected-tool call. The model's compare-and-swap
+  // on the `pending` row guarantees that, under a two-user race, only the first
+  // decision takes effect and the call resumes at most once.
+  app.post(
+    "/scheduled-jobs/approvals/:approvalId/:decision",
+    [validatedRequest, isSingleUserMode],
+    async (request, response) => {
+      try {
+        const { approvalId, decision } = request.params;
+        if (!["approve", "deny"].includes(decision))
+          return response.status(400).json({ error: "Invalid decision" });
+
+        const existing = await ScheduledJobToolApproval.get({
+          id: Number(approvalId),
+        });
+        if (!existing)
+          return response
+            .status(404)
+            .json({ error: "Approval request not found" });
+        if (existing.status !== ScheduledJobToolApproval.statuses.pending) {
+          return response.status(409).json({
+            error: `Approval request was already ${existing.status}`,
+            approval: existing,
+          });
+        }
+
+        const { note } = reqBody(request);
+        const decidedBy = response.locals?.user?.id ?? null;
+        const approval = await ScheduledJobToolApproval.decide(
+          Number(approvalId),
+          decision === "approve"
+            ? ScheduledJobToolApproval.statuses.approved
+            : ScheduledJobToolApproval.statuses.denied,
+          { decidedBy, note: note ?? null }
+        );
+
+        if (!approval) {
+          // Lost the race with another decision or a sweep.
+          const fresh = await ScheduledJobToolApproval.get({
+            id: Number(approvalId),
+          });
+          return response.status(409).json({
+            error: `Approval request was already ${fresh?.status || "decided"}`,
+            approval: fresh,
+          });
+        }
+
+        return response.status(200).json({ success: true, approval });
+      } catch (e) {
+        console.error(e.message, e);
         response.sendStatus(500);
       }
     }

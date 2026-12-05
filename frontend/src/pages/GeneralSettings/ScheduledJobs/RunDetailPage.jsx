@@ -19,6 +19,7 @@ import renderMarkdown from "@/utils/chat/markdown";
 import CollapsibleSection from "./components/CollapsibleSection";
 import ToolCallCard from "./components/ToolCallCard";
 import GeneratedFileCard from "./components/GeneratedFileCard";
+import ApprovalCard from "./components/ApprovalCard";
 import moment from "moment";
 import { formatDuration, numberWithCommas } from "@/utils/numbers";
 import DOMPurify from "@/utils/chat/purify";
@@ -35,6 +36,7 @@ export default function RunDetailPage() {
   const [loading, setLoading] = useState(true);
   const [run, setRun] = useState(null);
   const [job, setJob] = useState(null);
+  const [approvals, setApprovals] = useState([]);
   const [continuing, setContinuing] = useState(false);
   const [killing, setKilling] = useState(false);
 
@@ -46,6 +48,7 @@ export default function RunDetailPage() {
     const data = await ScheduledJobs.getRun(runId);
     setRun(data.run);
     setJob(data.job);
+    setApprovals(data.approvals || []);
     setLoading(false);
 
     if (data.run && !data.run.readAt) {
@@ -53,9 +56,12 @@ export default function RunDetailPage() {
     }
   };
 
-  const isNonTerminal = run?.status === "running" || run?.status === "queued";
-  // Poll every 3s while a run is in progress so the trace/status updates live.
-  // Stops automatically once the run reaches a terminal state.
+  const isNonTerminal =
+    run?.status === "running" ||
+    run?.status === "queued" ||
+    run?.status === "waiting_approval";
+  // Poll every 3s while a run is in progress (or paused on an approval) so the
+  // trace, approval cards and status update live. Stops on terminal states.
   usePolling(fetchRun, 3000, isNonTerminal);
 
   const handleContinueInThread = async () => {
@@ -123,6 +129,7 @@ export default function RunDetailPage() {
 
       <div className="mt-6 space-y-4">
         <PromptSection t={t} prompt={job?.prompt} />
+        <ApprovalsSection t={t} approvals={approvals} onDecided={fetchRun} />
         <ErrorSection t={t} error={run?.error} />
         <AgentThoughtsSection t={t} result={result} />
         <ToolCallsSection t={t} result={result} />
@@ -131,6 +138,33 @@ export default function RunDetailPage() {
         <MetricsSection t={t} metrics={result?.metrics} />
       </div>
     </RunDetailLayout>
+  );
+}
+
+function ApprovalsSection({ t, approvals, onDecided }) {
+  if (!approvals || approvals.length === 0) return null;
+  const pending = approvals.filter((a) => a.status === "pending");
+
+  return (
+    <div className="border border-zinc-700 light:border-slate-400 rounded-lg p-[18px] space-y-3">
+      <p className="text-sm font-medium text-amber-400 light:text-amber-600 uppercase tracking-[1.4px] mb-1">
+        {t("scheduledJobs.approvals.sectionTitle", { count: approvals.length })}
+      </p>
+      {pending.length > 0 && (
+        <p className="text-xs text-zinc-400 light:text-slate-600">
+          {t("scheduledJobs.approvals.description")}
+        </p>
+      )}
+      <div className="space-y-3">
+        {approvals.map((approval) => (
+          <ApprovalCard
+            key={approval.id}
+            approval={approval}
+            onDecided={onDecided}
+          />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -179,6 +213,10 @@ function RunHeader({
         text: t("scheduledJobs.status.running"),
         style: "text-yellow-400 light:text-yellow-600",
       },
+      waiting_approval: {
+        text: t("scheduledJobs.status.waiting_approval"),
+        style: "text-amber-400 light:text-amber-600",
+      },
       queued: {
         text: t("scheduledJobs.status.queued"),
         style: "text-blue-400 light:text-blue-600",
@@ -191,7 +229,9 @@ function RunHeader({
   }
   const statusInfo = getStatusInfo();
   const { text, style } = statusInfo[run.status] || statusInfo.default;
-  const isKillable = ["running", "queued"].includes(run.status);
+  const isKillable = ["running", "queued", "waiting_approval"].includes(
+    run.status
+  );
 
   return (
     <div className="w-full flex items-end justify-between gap-x-4 pb-6 border-white/10 light:border-zinc-300 border-b-2">

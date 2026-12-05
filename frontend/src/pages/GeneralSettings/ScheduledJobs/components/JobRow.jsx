@@ -10,11 +10,13 @@ import { useTranslation } from "react-i18next";
 export default function JobRow({ job, onTrigger, onToggle, onEdit, onDelete }) {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
-  // A job has at most one in-flight run; disable "Run now" while it's queued
-  // or running so users get visible feedback that their click registered and
-  // so the backend dedup never has to drop a manual trigger silently.
-  const inFlight =
-    job.latestRun?.status === "running" || job.latestRun?.status === "queued";
+  // A job has at most one in-flight run; disable "Run now" while it's queued,
+  // running or paused waiting for approval so users get visible feedback that
+  // their click registered and so the backend dedup never has to drop a
+  // manual trigger silently.
+  const inFlight = ["running", "queued", "waiting_approval"].includes(
+    job.latestRun?.status
+  );
 
   const statusText = job.latestRun
     ? t(`scheduledJobs.status.${job.latestRun.status}`, job.latestRun.status)
