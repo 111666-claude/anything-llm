@@ -502,8 +502,172 @@ function fillSourceWindow({
   };
 }
 
+/**
+ * Token cost of the wrapper every provider puts around a retrieved chunk when
+ * it builds the system-prompt Context block:
+ *   `[CONTEXT i]:\n` + text + `\n[END CONTEXT i]\n\n`
+ * Measured with the cl100k_base tokenizer at 12 tokens for a single-digit
+ * index; the estimate stays at/under the real cost as indexes gain digits.
+ */
+const CONTEXT_WRAPPER_TOKENS = 12;
+
+/**
+ * Token cost of the "\nContext:\n" header that prefixes the assembled block
+ * (3 cl100k_base tokens). Charged once, only while at least one chunk remains.
+ */
+const CONTEXT_HEADER_TOKENS = 3;
+
+/**
+ * Token cost of the marker cannonball() inserts when it middle-out truncates
+ * a chunk ("\n\n--prompt truncated for brevity--\n\n" = 9 cl100k_base tokens).
+ * It must be reserved up front so the truncated chunk plus marker still fits.
+ */
+const TRUNCATION_MARKER_TOKENS = 9;
+
+/**
+ * Budgeted selection and truncation of retrieved corpus chunks.
+ *
+ * `fillSourceWindow` fills the citation window by *count* of chunks, which says
+ * nothing about their token size: once the chunks are wrapped in `[CONTEXT N]`
+ * markers and appended to the system prompt, a handful of long chunks can blow
+ * past the model window. The compressor's whole-block "cannonball" then punches
+ * a hole through the middle of the markers and can still leave the request over
+ * the window.
+ *
+ * This function fixes that *before* the prompt is assembled. Given the chunks in
+ * relevance order (pinned documents first, then vector-search hits, then
+ * backfilled history), it:
+ *  1. Reserves room for the system instruction, the user question, the answer
+ *     and chat history, so context can only spend the remainder of the window.
+ *  2. Greedily keeps chunks in relevance order while their real token cost
+ *     (wrapper markers included) fits the remaining budget — higher relevance
+ *     always wins over lower relevance.
+ *  3. Middle-out truncates a single chunk that is too large for the remaining
+ *     room, preserving both ends of the text and its citation marker.
+ *
+ * The returned context texts and sources stay 1:1 by index, so a chunk dropped
+ * here can never appear in the response's citation list and every surviving
+ * `[CONTEXT N]` still resolves to a real source.
+ *
+ * @param {Object} config
+ * @param {object} config.llm - LLM connector exposing `model`, `limits` and
+ *   `promptWindowLimit()`.
+ * @param {string[]} config.contextTexts - Full chunk texts in relevance order.
+ * @param {object[]} config.sources - Citation objects aligned 1:1 with
+ *   `contextTexts`; truncated texts do not mutate the citation's own `text`.
+ *   A `null` entry means the chunk may feed the prompt (e.g. history backfill)
+ *   but must never appear in the citation list — the null stays aligned with
+ *   its chunk and the caller filters the nulls out of the citations.
+ * @param {object} [config.tokenManager] - Reusable TokenManager for the model.
+ * @returns {{contextTexts: string[], sources: object[], usedTokens: number,
+ *   budgetTokens: number}}
+ */
+function budgetContextChunks({
+  llm,
+  contextTexts = [],
+  sources = [],
+  tokenManager = null,
+} = {}) {
+  const empty = {
+    contextTexts: [],
+    sources: [],
+    usedTokens: 0,
+    budgetTokens: 0,
+  };
+  if (!Array.isArray(contextTexts) || contextTexts.length === 0) return empty;
+
+  const manager = tokenManager || new TokenManager(llm?.model);
+  const windowLimit = llm?.promptWindowLimit?.() ?? 0;
+  const systemLimit = llm?.limits?.system ?? 0;
+  if (!(windowLimit > 0) || !(systemLimit > 0)) {
+    // Without a known window/budget nothing safe can be promised; pass through.
+    return {
+      contextTexts: [...contextTexts],
+      sources: [...sources],
+      usedTokens: contextTexts.reduce(
+        (total, text) =>
+          total + manager.countFromString(text) + CONTEXT_WRAPPER_TOKENS,
+        0
+      ),
+      budgetTokens: 0,
+    };
+  }
+
+  // The compressor reserves 600 tokens for the reply and runs history inside
+  // `limits.history`. Context lives inside the system message, whose own
+  // ceiling is `limits.system`; mirror the compressor and let context claim at
+  // most 75% of that ceiling, leaving the rest for the workspace instruction.
+  const replyAndOverhead = 600;
+  const contextCeiling = Math.floor(systemLimit * 0.75);
+  const budgetTokens = Math.max(
+    0,
+    Math.min(
+      contextCeiling,
+      windowLimit - replyAndOverhead - systemLimit - (llm?.limits?.history ?? 0)
+    )
+  );
+
+  const keptTexts = [];
+  const keptSources = [];
+  let usedTokens = 0;
+
+  contextTexts.forEach((rawText, index) => {
+    const text = typeof rawText === "string" ? rawText : String(rawText ?? "");
+    // A missing or null source is an intentional non-cited placeholder: keep
+    // the alignment by carrying the placeholder with the chunk.
+    const source = index < sources.length ? sources[index] : null;
+    // The first surviving chunk also pays for the "\nContext:\n" block header.
+    const headerCost = keptTexts.length === 0 ? CONTEXT_HEADER_TOKENS : 0;
+    const fullCost =
+      headerCost + manager.countFromString(text) + CONTEXT_WRAPPER_TOKENS;
+    const remaining = budgetTokens - usedTokens;
+    if (remaining <= 0) return;
+
+    if (fullCost <= remaining) {
+      keptTexts.push(text);
+      keptSources.push(source);
+      usedTokens += fullCost;
+      return;
+    }
+
+    // The chunk alone does not fit: truncate it middle-out so it fills the
+    // remaining room, but only if at least a minimal fragment survives. The
+    // truncation marker is reserved up front so the truncated chunk plus the
+    // marker cannot exceed the remaining budget. A fragment smaller than the
+    // marker plus a few tokens has no citation value, so the chunk (and its
+    // source) is dropped instead.
+    const textBudget =
+      remaining -
+      headerCost -
+      CONTEXT_WRAPPER_TOKENS -
+      TRUNCATION_MARKER_TOKENS;
+    if (textBudget <= 20) return;
+
+    const truncated = cannonball({
+      input: text,
+      targetTokenSize: textBudget,
+      tiktokenInstance: manager,
+    });
+    const truncatedCost =
+      headerCost + manager.countFromString(truncated) + CONTEXT_WRAPPER_TOKENS;
+    if (truncatedCost > remaining) return;
+
+    keptTexts.push(truncated);
+    keptSources.push(source);
+    usedTokens += truncatedCost;
+  });
+
+  return {
+    contextTexts: keptTexts,
+    sources: keptSources,
+    usedTokens,
+    budgetTokens,
+  };
+}
+
 module.exports = {
   messageArrayCompressor,
   messageStringCompressor,
   fillSourceWindow,
+  budgetContextChunks,
 };

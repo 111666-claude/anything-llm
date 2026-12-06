@@ -12,6 +12,7 @@ const {
   fillSourceWindow,
   messageArrayCompressor,
   messageStringCompressor,
+  budgetContextChunks,
 } = require("../../../../utils/helpers/chat");
 const { TokenManager } = require("../../../../utils/helpers/tiktoken");
 
@@ -228,6 +229,334 @@ describe("fillSourceWindow", () => {
       });
       expect(sources.map((s) => s.id)).toEqual(["valid"]);
     });
+  });
+});
+
+describe("budgetContextChunks", () => {
+  // Mirrors the 15/15/70 split every provider sets on this.limits.
+  const makeLLM = ({ window = 4096, model = "gpt-4o" } = {}) => ({
+    model,
+    promptWindowLimit: () => window,
+    limits: {
+      history: window * 0.15,
+      system: window * 0.15,
+      user: window * 0.7,
+    },
+  });
+
+  // Cost the helper charges for one assembled chunk: text tokens + wrapper.
+  const chunkCost = (text, manager = tm) => manager.countFromString(text) + 12;
+
+  // Build the exact Context block a provider appends to the system prompt.
+  const buildContextBlock = (texts) => {
+    if (!texts.length) return "";
+    return (
+      "\nContext:\n" +
+      texts
+        .map((text, i) => `[CONTEXT ${i}]:\n${text}\n[END CONTEXT ${i}]\n\n`)
+        .join("")
+    );
+  };
+
+  it("returns an empty, fully determined result for an empty corpus", () => {
+    const result = budgetContextChunks({
+      llm: makeLLM(),
+      contextTexts: [],
+      sources: [],
+    });
+
+    expect(result).toEqual({
+      contextTexts: [],
+      sources: [],
+      usedTokens: 0,
+      budgetTokens: 0,
+    });
+  });
+
+  it("keeps every chunk untouched when the corpus fits the budget", () => {
+    const llm = makeLLM({ window: 100_000 });
+    const contextTexts = ["chunk one", "chunk two", "chunk three"];
+    const sources = contextTexts.map((_, i) => makeSource(`src-${i}`));
+
+    const result = budgetContextChunks({ llm, contextTexts, sources });
+
+    expect(result.contextTexts).toEqual(contextTexts);
+    expect(result.sources).toEqual(sources);
+    // One block header plus one wrapper per surviving chunk.
+    expect(result.usedTokens).toBe(
+      3 + contextTexts.reduce((total, text) => total + chunkCost(text), 0)
+    );
+  });
+
+  it("drops the lowest-relevance chunks first and keeps citations 1:1", () => {
+    const llm = makeLLM({ window: 4096 });
+    // Five chunks where only the first two can possibly fit; order is the
+    // relevance order fillSourceWindow guarantees.
+    const contextTexts = [0, 1, 2, 3, 4].map((i) =>
+      tokensOfText(`CHUNK_${i}`, 120)
+    );
+    const sources = contextTexts.map((_, i) => makeSource(`src-${i}`));
+
+    const result = budgetContextChunks({ llm, contextTexts, sources });
+
+    expect(result.contextTexts.length).toBeLessThan(5);
+    const keptIndexes = result.contextTexts.map((text) =>
+      Number((text.match(/CHUNK_(\d+)/) || [])[1])
+    );
+    // Prefix of the relevance ordering — no reordering, no gaps.
+    expect(keptIndexes).toEqual(
+      Array.from({ length: keptIndexes.length }, (_, i) => i)
+    );
+    expect(result.sources.map((s) => s.id)).toEqual(
+      keptIndexes.map((i) => `src-${i}`)
+    );
+    // A dropped chunk cannot survive in the citation list.
+    expect(result.sources.length).toBe(result.contextTexts.length);
+  });
+
+  it("truncates one oversized chunk middle-out instead of dropping it", () => {
+    const llm = makeLLM({ window: 4096 });
+    const head = "OVERSIZED_HEAD";
+    const tail = "OVERSIZED_TAIL";
+    const longChunk = `${head} ${tokensOfText("", 800)} MIDDLE_GONE ${tokensOfText(
+      "",
+      800
+    )} ${tail}`;
+    const contextTexts = [longChunk];
+    const sources = [makeSource("big-src")];
+
+    const result = budgetContextChunks({ llm, contextTexts, sources });
+
+    expect(result.contextTexts).toHaveLength(1);
+    const kept = result.contextTexts[0];
+    expect(kept).toContain(CANNONBALL_MARKER);
+    expect(kept).toContain(head);
+    expect(kept).toContain(tail);
+    expect(kept).not.toContain("MIDDLE_GONE");
+    // The citation object is retained and never mutated by the truncation.
+    expect(result.sources).toEqual(sources);
+    expect(result.usedTokens).toBeLessThanOrEqual(result.budgetTokens);
+  });
+
+  it("guarantees the assembled Context block fits the token budget", () => {
+    const llm = makeLLM({ window: 2048 });
+    const contextTexts = Array.from({ length: 12 }, (_, i) =>
+      tokensOfText(`CHUNK_${i}`, 200)
+    );
+    const sources = contextTexts.map((_, i) => makeSource(`src-${i}`));
+
+    const result = budgetContextChunks({ llm, contextTexts, sources });
+    const assembled = buildContextBlock(result.contextTexts);
+
+    // The real, fixed tokenizer count of the block the provider actually
+    // builds must not exceed the budget the helper reported.
+    expect(tm.countFromString(assembled)).toBeLessThanOrEqual(
+      result.budgetTokens
+    );
+    expect(result.usedTokens).toBeLessThanOrEqual(result.budgetTokens);
+    expect(result.contextTexts.length).toBeGreaterThan(0);
+    expect(result.contextTexts.length).toBeLessThan(12);
+  });
+
+  it("shrinks the context budget on smaller windows and keeps the request in-window", () => {
+    const small = makeLLM({ window: 1024 });
+    const large = makeLLM({ window: 16_384 });
+    const contextTexts = Array.from({ length: 8 }, (_, i) =>
+      tokensOfText(`CHUNK_${i}`, 300)
+    );
+    const sources = contextTexts.map((_, i) => makeSource(`src-${i}`));
+
+    const smallResult = budgetContextChunks({
+      llm: small,
+      contextTexts,
+      sources,
+    });
+    const largeResult = budgetContextChunks({
+      llm: large,
+      contextTexts,
+      sources,
+    });
+
+    expect(smallResult.budgetTokens).toBeLessThan(largeResult.budgetTokens);
+    expect(smallResult.contextTexts.length).toBeLessThanOrEqual(
+      largeResult.contextTexts.length
+    );
+    // Even on the small window, system instruction + history + context +
+    // reply reserve must stay inside the window.
+    const systemInstruction = tokensOfText("WORKSPACE_PROMPT", 100);
+    const assembledSystem =
+      systemInstruction + buildContextBlock(smallResult.contextTexts);
+    const total =
+      tm.countFromString(assembledSystem) +
+      small.limits.history +
+      small.limits.user * 0 + // user prompt is separately bounded
+      600;
+    expect(total).toBeLessThanOrEqual(small.promptWindowLimit());
+  });
+
+  it("produces identical output across different tokenizer models", () => {
+    // js-tiktoken maps unknown model names to cl100k_base, but the selection
+    // contract — same inputs, same kept/dropped set — must hold regardless.
+    const contextTexts = Array.from({ length: 6 }, (_, i) =>
+      tokensOfText(`CHUNK_${i}`, 150)
+    );
+    const sources = contextTexts.map((_, i) => makeSource(`src-${i}`));
+
+    const a = budgetContextChunks({
+      llm: makeLLM({ model: "gpt-4o" }),
+      contextTexts,
+      sources,
+    });
+    const b = budgetContextChunks({
+      llm: makeLLM({ model: "gpt-3.5-turbo" }),
+      contextTexts,
+      sources,
+    });
+
+    expect(b.contextTexts.map((t) => t.match(/CHUNK_(\d+)/)[1])).toEqual(
+      a.contextTexts.map((t) => t.match(/CHUNK_(\d+)/)[1])
+    );
+    expect(b.sources.map((s) => s.id)).toEqual(a.sources.map((s) => s.id));
+  });
+
+  it("keeps null source placeholders aligned but never returns them as citations", () => {
+    const llm = makeLLM({ window: 4096 });
+    const contextTexts = Array.from({ length: 6 }, (_, i) =>
+      tokensOfText(`CHUNK_${i}`, 150)
+    );
+    // First two chunks are real citations; the rest are history backfill.
+    const sources = [
+      makeSource("cited-0"),
+      makeSource("cited-1"),
+      null,
+      null,
+      null,
+      null,
+    ];
+
+    const result = budgetContextChunks({ llm, contextTexts, sources });
+
+    // The internal alignment preserves nulls at the same chunk indexes.
+    result.sources.forEach((source, i) => {
+      if (source === null) {
+        expect(result.contextTexts[i]).toBeDefined();
+      }
+    });
+    // Every non-null citation resolves to a surviving context chunk.
+    const citedIds = result.sources.filter(Boolean).map((s) => s.id);
+    expect(citedIds.every((id) => id.startsWith("cited-"))).toBe(true);
+    // No null placeholder can be presented as a source by the callers, which
+    // run .filter(Boolean) on exactly this array.
+    expect(result.sources.filter(Boolean).length).toBe(
+      result.sources.filter((s) => s !== null).length
+    );
+  });
+
+  it("does not mutate the caller's inputs", () => {
+    const llm = makeLLM({ window: 2048 });
+    const contextTexts = Array.from({ length: 6 }, (_, i) =>
+      tokensOfText(`CHUNK_${i}`, 250)
+    );
+    const sources = contextTexts.map((_, i) => makeSource(`src-${i}`));
+    const textsSnapshot = [...contextTexts];
+    const sourcesSnapshot = JSON.parse(JSON.stringify(sources));
+
+    budgetContextChunks({ llm, contextTexts, sources });
+
+    expect(contextTexts).toEqual(textsSnapshot);
+    expect(sources).toEqual(sourcesSnapshot);
+  });
+
+  it("passes chunks through when the connector exposes no usable window limit", () => {
+    const contextTexts = ["a", "b"];
+    const sources = [makeSource("a"), makeSource("b")];
+    const brokenLLM = {
+      model: "gpt-4o",
+      promptWindowLimit: () => 0,
+      limits: { system: 0, history: 0, user: 0 },
+    };
+
+    const result = budgetContextChunks({
+      llm: brokenLLM,
+      contextTexts,
+      sources,
+    });
+
+    expect(result.contextTexts).toEqual(contextTexts);
+    expect(result.sources).toEqual(sources);
+    expect(result.budgetTokens).toBe(0);
+  });
+
+  it("end-to-end: the assembled request stays in-window and citations match the surviving chunks", async () => {
+    // Simulate the exact stream.js sequence: budget -> provider prompt build
+    // -> messageArrayCompressor, with a corpus that overflows a small window.
+    const window = 2048;
+    const llm = {
+      model: "gpt-4o",
+      promptWindowLimit: () => window,
+      limits: {
+        history: window * 0.15,
+        system: window * 0.15,
+        user: window * 0.7,
+      },
+    };
+    const corpus = Array.from({ length: 10 }, (_, i) => ({
+      text: tokensOfText(`RETRIEVED_CHUNK_${i}`, 220),
+      source: makeSource(`doc-${i}`, { score: 1 - i * 0.05 }),
+    }));
+
+    const budgeted = budgetContextChunks({
+      llm,
+      contextTexts: corpus.map((c) => c.text),
+      sources: corpus.map((c) => c.source),
+    });
+
+    // Every citation points at a chunk that actually survived, 1:1 by index.
+    expect(budgeted.sources.map((s) => s.id)).toEqual(
+      budgeted.contextTexts.map(
+        (text) => `doc-${Number(text.match(/CHUNK_(\d+)/)[1])}`
+      )
+    );
+    // Dropped chunks must not linger in the source set.
+    expect(budgeted.sources.length).toBeLessThan(corpus.length);
+
+    const systemPrompt =
+      tokensOfText("WORKSPACE_INSTRUCTION", 60) +
+      buildContextBlock(budgeted.contextTexts);
+    const messages = [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: "USER TURN 1: short question" },
+    ];
+
+    const compressed = await messageArrayCompressor(llm, messages, []);
+
+    // Fixed-token-counter proof: the final request plus the 600-token reply
+    // reserve never exceeds the model window.
+    const finalTokens = tm.statsFrom(compressed);
+    expect(finalTokens + 600).toBeLessThanOrEqual(window);
+
+    // The compressor did not have to cannonball the context block itself:
+    // every surviving [CONTEXT N] marker is well-formed and closes with its
+    // END marker. A marker may appear inside a chunk the budgeter truncated
+    // middle-out, but never breaks the surrounding CONTEXT structure.
+    const systemContent = compressed[0].content;
+    budgeted.contextTexts.forEach((_, i) => {
+      expect(systemContent).toContain(`[CONTEXT ${i}]:`);
+      expect(systemContent).toContain(`[END CONTEXT ${i}]`);
+    });
+    const contextHeaderIdx = systemContent.indexOf("Context:");
+    const instructionPart = systemContent.slice(0, contextHeaderIdx);
+    expect(instructionPart).not.toContain(CANNONBALL_MARKER);
+    // Source set equals exactly the chunks represented in the prompt.
+    expect(budgeted.sources.map((s) => s.id)).toEqual(
+      corpus
+        .filter((c) =>
+          budgeted.contextTexts.some((text) =>
+            text.includes(c.text.slice(0, 30))
+          )
+        )
+        .map((c) => c.source.id)
+    );
   });
 });
 

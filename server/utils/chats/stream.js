@@ -221,7 +221,7 @@ async function streamChatWithWorkspace(
     return;
   }
 
-  const { fillSourceWindow } = require("../helpers/chat");
+  const { fillSourceWindow, budgetContextChunks } = require("../helpers/chat");
   const filledSources = fillSourceWindow({
     nDocs: workspace?.topN || 4,
     searchResults: vectorSearchResults.sources,
@@ -236,8 +236,25 @@ async function streamChatWithWorkspace(
   // If a past citation was used to answer the question - that is visible in the history so it logically makes sense
   // and does not appear to the user that a new response used information that is otherwise irrelevant for a given prompt.
   // TLDR; reduces GitHub issues for "LLM citing document that has no answer in it" while keep answers highly accurate.
-  contextTexts = [...contextTexts, ...filledSources.contextTexts];
-  sources = [...sources, ...vectorSearchResults.sources];
+  //
+  // Backfilled chunks therefore carry a null source placeholder: they may feed
+  // the prompt but never the citation list. The budgeter keeps the placeholder
+  // aligned with its chunk, so a chunk dropped for token budget cannot leave a
+  // dangling [CONTEXT N] marker and the surviving real sources stay 1:1 with
+  // the cited chunks. Nulls are stripped back out before sources are stored.
+  const backfillCount =
+    filledSources.sources.length - vectorSearchResults.sources.length;
+  const budgetedContext = budgetContextChunks({
+    llm: LLMConnector,
+    contextTexts: [...contextTexts, ...filledSources.contextTexts],
+    sources: [
+      ...sources,
+      ...vectorSearchResults.sources,
+      ...Array.from({ length: Math.max(0, backfillCount) }, () => null),
+    ],
+  });
+  contextTexts = budgetedContext.contextTexts;
+  sources = budgetedContext.sources.filter(Boolean);
 
   // If in query mode and no context chunks are found from search, backfill, or pins -  do not
   // let the LLM try to hallucinate a response or use general knowledge and exit early

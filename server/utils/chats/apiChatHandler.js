@@ -383,7 +383,7 @@ async function chatSync({
     };
   }
 
-  const { fillSourceWindow } = require("../helpers/chat");
+  const { fillSourceWindow, budgetContextChunks } = require("../helpers/chat");
   const filledSources = fillSourceWindow({
     nDocs: workspace?.topN || 4,
     searchResults: vectorSearchResults.sources,
@@ -391,15 +391,22 @@ async function chatSync({
     filterIdentifiers: pinnedDocIdentifiers,
   });
 
-  // Why does contextTexts get all the info, but sources only get current search?
-  // This is to give the ability of the LLM to "comprehend" a contextual response without
-  // populating the Citations under a response with documents the user "thinks" are irrelevant
-  // due to how we manage backfilling of the context to keep chats with the LLM more correct in responses.
-  // If a past citation was used to answer the question - that is visible in the history so it logically makes sense
-  // and does not appear to the user that a new response used information that is otherwise irrelevant for a given prompt.
-  // TLDR; reduces GitHub issues for "LLM citing document that has no answer in it" while keep answers highly accurate.
-  contextTexts = [...contextTexts, ...filledSources.contextTexts];
-  sources = [...sources, ...vectorSearchResults.sources];
+  // Backfilled history chunks may feed the prompt but never the citation
+  // list. They carry null source placeholders through the token-budget
+  // selection so a dropped chunk cannot leave a dangling [CONTEXT N] marker.
+  const backfillCount =
+    filledSources.sources.length - vectorSearchResults.sources.length;
+  const budgetedContext = budgetContextChunks({
+    llm: LLMConnector,
+    contextTexts: [...contextTexts, ...filledSources.contextTexts],
+    sources: [
+      ...sources,
+      ...vectorSearchResults.sources,
+      ...Array.from({ length: Math.max(0, backfillCount) }, () => null),
+    ],
+  });
+  contextTexts = budgetedContext.contextTexts;
+  sources = budgetedContext.sources.filter(Boolean);
 
   // If in query mode and no context chunks are found from search, backfill, or pins -  do not
   // let the LLM try to hallucinate a response or use general knowledge and exit early
@@ -786,7 +793,7 @@ async function streamChat({
     return;
   }
 
-  const { fillSourceWindow } = require("../helpers/chat");
+  const { fillSourceWindow, budgetContextChunks } = require("../helpers/chat");
   const filledSources = fillSourceWindow({
     nDocs: workspace?.topN || 4,
     searchResults: vectorSearchResults.sources,
@@ -794,15 +801,22 @@ async function streamChat({
     filterIdentifiers: pinnedDocIdentifiers,
   });
 
-  // Why does contextTexts get all the info, but sources only get current search?
-  // This is to give the ability of the LLM to "comprehend" a contextual response without
-  // populating the Citations under a response with documents the user "thinks" are irrelevant
-  // due to how we manage backfilling of the context to keep chats with the LLM more correct in responses.
-  // If a past citation was used to answer the question - that is visible in the history so it logically makes sense
-  // and does not appear to the user that a new response used information that is otherwise irrelevant for a given prompt.
-  // TLDR; reduces GitHub issues for "LLM citing document that has no answer in it" while keep answers highly accurate.
-  contextTexts = [...contextTexts, ...filledSources.contextTexts];
-  sources = [...sources, ...vectorSearchResults.sources];
+  // Backfilled history chunks may feed the prompt but never the citation
+  // list. They carry null source placeholders through the token-budget
+  // selection so a dropped chunk cannot leave a dangling [CONTEXT N] marker.
+  const backfillCount =
+    filledSources.sources.length - vectorSearchResults.sources.length;
+  const budgetedContext = budgetContextChunks({
+    llm: LLMConnector,
+    contextTexts: [...contextTexts, ...filledSources.contextTexts],
+    sources: [
+      ...sources,
+      ...vectorSearchResults.sources,
+      ...Array.from({ length: Math.max(0, backfillCount) }, () => null),
+    ],
+  });
+  contextTexts = budgetedContext.contextTexts;
+  sources = budgetedContext.sources.filter(Boolean);
 
   // If in query mode and no context chunks are found from search, backfill, or pins -  do not
   // let the LLM try to hallucinate a response or use general knowledge and exit early

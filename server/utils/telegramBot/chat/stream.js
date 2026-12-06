@@ -8,7 +8,7 @@ const {
   chatPrompt,
   grepUserSlashCommands,
 } = require("../../chats");
-const { fillSourceWindow } = require("../../helpers/chat");
+const { fillSourceWindow, budgetContextChunks } = require("../../helpers/chat");
 const { AgentHandler } = require("../../agents");
 const {
   STREAM_EDIT_INTERVAL,
@@ -119,8 +119,8 @@ async function streamResponse({
   } = await collectPinnedDocs(workspace, LLMConnector);
 
   const {
-    contextTexts: searchContextTexts,
-    sources: searchSources,
+    filledSources,
+    searchHitCount,
     error: searchError,
   } = await buildSearchContext({
     workspace,
@@ -137,8 +137,24 @@ async function streamResponse({
     return await ctx.bot.sendMessage(chatId, searchError);
   }
 
-  const contextTexts = [...pinnedContextTexts, ...searchContextTexts];
-  const sources = [...pinnedSources, ...searchSources];
+  // Backfilled history chunks feed the prompt but never the citation list.
+  // Null placeholders keep them aligned through the token-budget selection so
+  // a chunk dropped for budget cannot leave a dangling [CONTEXT N] marker.
+  const backfillCount = Math.max(
+    0,
+    filledSources.sources.length - searchHitCount
+  );
+  const budgetedContext = budgetContextChunks({
+    llm: LLMConnector,
+    contextTexts: [...pinnedContextTexts, ...filledSources.contextTexts],
+    sources: [
+      ...pinnedSources,
+      ...filledSources.sources.slice(0, searchHitCount),
+      ...Array.from({ length: backfillCount }, () => null),
+    ],
+  });
+  const contextTexts = budgetedContext.contextTexts;
+  const sources = budgetedContext.sources.filter(Boolean);
   const messages = await LLMConnector.compressMessages(
     {
       systemPrompt: await chatPrompt(workspace),
@@ -214,7 +230,8 @@ async function collectPinnedDocs(workspace, LLMConnector) {
 
 /**
  * Run vector similarity search and fill the source window.
- * @returns {Promise<{ contextTexts: string[], sources: object[], error: string|null }>}
+ * @returns {Promise<{ filledSources: object, searchHitCount: number,
+ *   error: string|null }>}
  */
 async function buildSearchContext({
   workspace,
@@ -240,8 +257,8 @@ async function buildSearchContext({
 
   if (vectorSearchResults.message) {
     return {
-      contextTexts: [],
-      sources: [],
+      filledSources: null,
+      searchHitCount: 0,
       error: "Vector search failed. Please try again.",
     };
   }
@@ -254,8 +271,8 @@ async function buildSearchContext({
   });
 
   return {
-    contextTexts: filledSources.contextTexts,
-    sources: vectorSearchResults.sources,
+    filledSources,
+    searchHitCount: vectorSearchResults.sources.length,
     error: null,
   };
 }
