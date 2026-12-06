@@ -44,6 +44,9 @@ const { getModelTag } = require("./utils");
 const { searchWorkspaceAndThreads } = require("../utils/helpers/search");
 const { workspaceParsedFilesEndpoints } = require("./workspacesParsedFiles");
 const {
+  workspacePromptVersionEndpoints,
+} = require("./workspacePromptVersions");
+const {
   workspaceDeletionProtection,
 } = require("../utils/middleware/workspaceDeletionProtection");
 
@@ -1113,6 +1116,8 @@ function workspaceEndpoints(app) {
 
   // Parsed Files in separate endpoint just to keep the workspace endpoints clean
   workspaceParsedFilesEndpoints(app);
+  // Versioned prompt draft/publish/rollback endpoints
+  workspacePromptVersionEndpoints(app);
 }
 
 module.exports = { workspaceEndpoints };

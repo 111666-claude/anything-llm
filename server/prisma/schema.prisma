@@ -84,6 +84,7 @@ model users {
   temporary_auth_tokens        temporary_auth_tokens[]
   system_prompt_variables      system_prompt_variables[]
   prompt_history               prompt_history[]
+  prompt_versions              workspace_prompt_versions[]
   desktop_mobile_devices       desktop_mobile_devices[]
   workspace_parsed_files       workspace_parsed_files[]
   memories                     memories[]
@@ -140,6 +141,9 @@ model workspaces {
   queryRefusalResponse         String?
   vectorSearchMode             String?                        @default("default")
   router_id                    Int? // No relation to prevent whole table migration (SQLite limitation)
+  // Currently published workspace_prompt_versions row that new chat turns bind to.
+  // No relation to prevent whole table migration (SQLite limitation)
+  activePromptVersionId        Int?
   workspace_users              workspace_users[]
   documents                    workspace_documents[]
   workspace_suggested_messages workspace_suggested_messages[]
@@ -147,6 +151,7 @@ model workspaces {
   threads                      workspace_threads[]
   workspace_agent_invocations  workspace_agent_invocations[]
   prompt_history               prompt_history[]
+  prompt_versions              workspace_prompt_versions[]
   workspace_parsed_files       workspace_parsed_files[]
   memories                     memories[]
 }
@@ -358,6 +363,32 @@ model prompt_history {
   user        users?     @relation(fields: [modifiedBy], references: [id])
 
   @@index([workspaceId])
+}
+
+// Versioned workspace system prompts.
+// A row is either a "draft" (edited but not yet live - never sent to the LLM
+// and only visible to admin/manager roles) or "published" (immutable once
+// published). Publishing/rolling back points workspaces.activePromptVersionId
+// at a published row and syncs workspaces.openAiPrompt so every new chat turn
+// binds to that version while in-flight streams keep the prompt they started with.
+model workspace_prompt_versions {
+  id           Int        @id @default(autoincrement())
+  workspace    workspaces @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId  Int
+  // Sequential per-workspace number assigned at publish time. Null while draft.
+  version      Int?
+  prompt       String
+  status       String     @default("draft") // "draft" | "published"
+  // Change summary recorded at publish/rollback time.
+  summary      String?
+  createdBy    Int?
+  createdAt    DateTime   @default(now())
+  publishedAt  DateTime?
+  // For versions created by a rollback: the published version this row restores.
+  rollbackOfId Int?
+  user         users?     @relation(fields: [createdBy], references: [id])
+
+  @@index([workspaceId, status])
 }
 
 // Schema specific to mobile app <> Desktop app connection
