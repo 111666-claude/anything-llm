@@ -1,10 +1,12 @@
 import moment from "moment";
 import { useEffect, useRef, useState } from "react";
 import { DotsThreeVertical } from "@phosphor-icons/react";
+import { useTranslation } from "react-i18next";
 import { useMemoriesContext, LIMITS } from "../MemoriesContext";
 import CardMenu from "./CardMenu";
 
 export default function MemoryCard({ memory }) {
+  const { t } = useTranslation();
   const {
     activeTab,
     memories,
@@ -12,6 +14,7 @@ export default function MemoryCard({ memory }) {
     openEditModal,
     handlePromote,
     handleDemote,
+    handleExtend,
   } = useMemoriesContext();
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -40,13 +43,26 @@ export default function MemoryCard({ memory }) {
     : memories.workspace.length < LIMITS.workspace;
 
   return (
-    <div className="relative shrink-0 bg-zinc-900 light:bg-white light:border light:border-slate-300 rounded-lg p-3 flex gap-0.5 items-start">
+    <div
+      className={`relative shrink-0 bg-zinc-900 light:bg-white light:border light:border-slate-300 rounded-lg p-3 flex gap-0.5 items-start ${
+        memory.expired ? "opacity-60" : ""
+      }`}
+    >
       <div className="flex-1 min-w-0">
         <p className="text-sm leading-5 text-zinc-50 light:text-slate-900">
           {memory.content}
         </p>
         <p className="text-xs leading-4 text-zinc-400 light:text-slate-500 mt-1.5">
           {moment(memory.createdAt).format("ll")}
+          {memory.expired
+            ? ` · ${t("chat_window.memories.retention.expired_on", {
+                date: moment(memory.expiresAt).format("ll"),
+              })}`
+            : memory.expiresAt
+              ? ` · ${t("chat_window.memories.retention.expires_on", {
+                  date: moment(memory.expiresAt).format("ll"),
+                })}`
+              : ` · ${t("chat_window.memories.retention.permanent")}`}
         </p>
       </div>
       <button
@@ -71,6 +87,14 @@ export default function MemoryCard({ memory }) {
             setMenuOpen(false);
             if (isWorkspace) handlePromote(memory.id);
             else handleDemote(memory.id);
+          }}
+          onExtend={() => {
+            setMenuOpen(false);
+            handleExtend(memory.id, { days: 30 });
+          }}
+          onKeepPermanent={() => {
+            setMenuOpen(false);
+            handleExtend(memory.id, { permanent: true });
           }}
           onDelete={() => {
             setMenuOpen(false);

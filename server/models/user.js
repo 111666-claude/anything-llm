@@ -24,6 +24,7 @@ const User = {
     "suspended",
     "dailyMessageLimit",
     "bio",
+    "memoryEnabled",
   ],
   validations: {
     /**
@@ -73,6 +74,24 @@ const User = {
         throw new Error("Bio cannot be longer than 1,000 characters");
       return String(bio);
     },
+    /**
+     * Per-user memory personalization switch.
+     * null/"" means "inherit the global memory_enabled setting"; true/false
+     * is an explicit user choice. Accepts form/JSON-ish boolean encodings.
+     */
+    memoryEnabled: (value) => {
+      if (value === null || value === undefined || value === "") return null;
+      if (typeof value === "boolean") return value;
+      if (typeof value === "number") {
+        if (value === 1) return true;
+        if (value === 0) return false;
+        throw new Error("memoryEnabled must be true or false");
+      }
+      const normalized = String(value).trim().toLowerCase();
+      if (["true", "1", "yes", "on"].includes(normalized)) return true;
+      if (["false", "0", "no", "off"].includes(normalized)) return false;
+      throw new Error("memoryEnabled must be true or false");
+    },
   },
   // validations for the above writable fields.
   castColumnValue: function (key, value) {
@@ -81,6 +100,11 @@ const User = {
         return Number(Boolean(value));
       case "dailyMessageLimit":
         return value === null ? null : Number(value);
+      case "memoryEnabled":
+        // The memoryEnabled validation normalizes booleans/strings/null;
+        // do not String() null or "false" (String(false) === "false" is OK,
+        // but String(null) === "null" would be rejected).
+        return value;
       default:
         return String(value);
     }
@@ -390,6 +414,28 @@ const User = {
     });
 
     return currentChatCount < user.dailyMessageLimit;
+  },
+
+  /**
+   * Read a user's explicit memory-personalization preference.
+   * @param {number|null|undefined} userId
+   * @returns {Promise<boolean|null>} `false` = user opted out; `true` = explicit
+   *   opt-in; `null` = no per-user choice (inherit the global setting). Also
+   *   returns null for the unowned/single-user path (userId null).
+   */
+  memoryEnabledPreference: async function (userId) {
+    if (userId === null || userId === undefined) return null;
+    try {
+      const user = await prisma.users.findUnique({
+        where: { id: parseInt(userId, 10) },
+        select: { memoryEnabled: true },
+      });
+      return user?.memoryEnabled ?? null;
+    } catch (error) {
+      console.error(error.message);
+      // Fail open to the global setting; chat injection has its own try/catch.
+      return null;
+    }
   },
 };
 

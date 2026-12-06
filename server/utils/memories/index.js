@@ -13,6 +13,7 @@
  */
 const { Memory } = require("../../models/memory");
 const { SystemSettings } = require("../../models/systemSettings");
+const { User } = require("../../models/user");
 
 /**
  * Fetches and formats relevant memories for injection into the system prompt.
@@ -27,6 +28,13 @@ async function getMemoriesForPrompt(userId, workspaceId, prompt, rawHistory) {
   try {
     const enabled = await SystemSettings.memoriesEnabled();
     if (!enabled) return "";
+
+    // User-level opt-out: this user has disabled memory personalization for
+    // their own sessions. It does not change the global switch or any other
+    // user's memories, and expired rows are already excluded by the model's
+    // active-only queries below.
+    const userPreference = await User.memoryEnabledPreference(userId);
+    if (userPreference === false) return "";
 
     const [globalMemories, workspaceMemories] = await Promise.all([
       Memory.globalForUser(userId ?? null),

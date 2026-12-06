@@ -71,6 +71,10 @@ model users {
   dailyMessageLimit            Int?
   bio                          String?                       @default("")
   web_push_subscription_config String?
+  // Per-user opt-out for memory personalization. NULL inherits the global
+  // `memory_enabled` system setting; false disables injection/extraction for
+  // this user only and never affects other users' memories.
+  memoryEnabled                Boolean?                      @map("memory_enabled")
   workspace_chats              workspace_chats[]
   workspace_users              workspace_users[]
   embed_configs                embed_configs[]
@@ -429,20 +433,29 @@ model scheduled_job_runs {
 }
 
 model memories {
-  id          Int       @id @default(autoincrement())
-  userId      Int?      @map("user_id")
-  workspaceId Int?      @map("workspace_id")
-  scope       String    @default("workspace")
-  content     String
-  lastUsedAt  DateTime? @map("last_used_at")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @default(now()) @map("updated_at")
+  id            Int       @id @default(autoincrement())
+  userId        Int?      @map("user_id")
+  workspaceId   Int?      @map("workspace_id")
+  scope         String    @default("workspace")
+  content       String
+  lastUsedAt    DateTime? @map("last_used_at")
+  // Optional retention deadline. NULL means the memory is kept indefinitely
+  // (manually created/extended memories and every pre-migration row). A row is
+  // expired once `expiresAt <= now`; expired rows are excluded from injection
+  // and extraction context and are removed by the background cleanup sweep.
+  expiresAt     DateTime? @map("expires_at")
+  // Retention length (days) originally applied to the row, for display and
+  // extension semantics. NULL when the memory has no time-based retention.
+  retentionDays Int?      @map("retention_days")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @default(now()) @map("updated_at")
 
   user      users?      @relation(fields: [userId], references: [id], onDelete: Cascade)
   workspace workspaces? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([userId, workspaceId])
   @@index([userId, scope])
+  @@index([expiresAt])
 }
 
 model model_routers {

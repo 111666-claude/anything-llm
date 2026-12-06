@@ -15,12 +15,14 @@ import { baseHeaders } from "@/utils/request";
 
 const Memory = {
   /**
-   * Fetch all memories (global + workspace) for a workspace.
+   * Fetch all memories (global + workspace) for a workspace, including expired
+   * rows (the management list shows their `expired` flag and offers extend/
+   * delete). Context injection uses the backend's active-only queries instead.
    * @param {string} slug
    * @returns {Promise<{global: Memory[], workspace: Memory[]}>}
    */
   forWorkspace: async function (slug) {
-    return await fetch(`${API_BASE}/workspaces/${slug}/memories`, {
+    return await fetch(`${API_BASE}/workspaces/${slug}/memories?status=all`, {
       method: "GET",
       headers: baseHeaders(),
     })
@@ -102,6 +104,68 @@ const Memory = {
     })
       .then((res) => res.json())
       .catch((e) => ({ memory: null, error: e.message }));
+  },
+
+  /**
+   * Fetch the current user's effective memory preferences
+   * (global switch, auto-extraction, default retention, per-user opt-out).
+   * @returns {Promise<{preferences?: object, error?: string}>}
+   */
+  getPreferences: async function () {
+    return await fetch(`${API_BASE}/memories/preferences`, {
+      method: "GET",
+      headers: baseHeaders(),
+    })
+      .then((res) => res.json())
+      .catch((e) => ({ preferences: null, error: e.message }));
+  },
+
+  /**
+   * Set the current user's memory personalization switch.
+   * @param {boolean|null} memoryEnabled - false = user-level opt-out,
+   *   true = explicit opt-in, null = inherit the global setting.
+   * @returns {Promise<{preferences?: object, success?: boolean, error?: string}>}
+   */
+  updatePreferences: async function (memoryEnabled) {
+    return await fetch(`${API_BASE}/memories/preferences`, {
+      method: "PUT",
+      headers: baseHeaders(),
+      body: JSON.stringify({ memoryEnabled }),
+    })
+      .then((res) => res.json())
+      .catch((e) => ({ preferences: null, error: e.message }));
+  },
+
+  /**
+   * Extend a single memory's retention, or make it permanent.
+   * @param {number} memoryId
+   * @param {{days?: number|null, permanent?: boolean}} body
+   * @returns {Promise<{memory: Memory|null, error?: string}>}
+   */
+  extendRetention: async function (
+    memoryId,
+    { days = null, permanent = false } = {}
+  ) {
+    return await fetch(`${API_BASE}/memories/${memoryId}/retention`, {
+      method: "POST",
+      headers: baseHeaders(),
+      body: JSON.stringify({ days, permanent }),
+    })
+      .then((res) => res.json())
+      .catch((e) => ({ memory: null, error: e.message }));
+  },
+
+  /**
+   * Trigger the admin expired-memory cleanup sweep (retryable/idempotent).
+   * @returns {Promise<{success?: boolean, summary?: object, error?: string}>}
+   */
+  cleanupExpired: async function () {
+    return await fetch(`${API_BASE}/memories/cleanup`, {
+      method: "POST",
+      headers: baseHeaders(),
+    })
+      .then((res) => res.json())
+      .catch((e) => ({ success: false, error: e.message }));
   },
 };
 

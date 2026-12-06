@@ -12,6 +12,8 @@ import { useTranslation } from "react-i18next";
  * @param {boolean} props.canMove - hide the move option when the target scope is full
  * @param {function} props.onEdit
  * @param {function} props.onMove
+ * @param {function} props.onExtend
+ * @param {function} props.onKeepPermanent
  * @param {function} props.onDelete
  */
 export default function CardMenu({
@@ -21,6 +23,8 @@ export default function CardMenu({
   canMove,
   onEdit,
   onMove,
+  onExtend,
+  onKeepPermanent,
   onDelete,
 }) {
   const { t } = useTranslation();
@@ -35,7 +39,7 @@ export default function CardMenu({
   return createPortal(
     <div
       ref={menuRef}
-      className="fixed z-[9999] bg-zinc-800 light:bg-slate-50 border border-zinc-700 light:border-slate-300 rounded-lg py-3 px-2 flex flex-col shadow-lg w-[175px]"
+      className="fixed z-[9999] bg-zinc-800 light:bg-slate-50 border border-zinc-700 light:border-slate-300 rounded-lg py-3 px-2 flex flex-col shadow-lg w-[190px]"
       style={{ top: pos.top, left: pos.left }}
     >
       <MenuItem label={t("chat_window.memories.menu.edit")} onClick={onEdit} />
@@ -49,6 +53,14 @@ export default function CardMenu({
           onClick={onMove}
         />
       )}
+      <MenuItem
+        label={t("chat_window.memories.menu.extend_30_days")}
+        onClick={onExtend}
+      />
+      <MenuItem
+        label={t("chat_window.memories.menu.keep_permanent")}
+        onClick={onKeepPermanent}
+      />
       <MenuItem
         label={t("chat_window.memories.menu.delete")}
         onClick={onDelete}

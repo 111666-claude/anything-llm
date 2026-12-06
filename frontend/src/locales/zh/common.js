@@ -1403,15 +1403,31 @@ const TRANSLATIONS = {
         description:
           "让你的助手能够回忆起与你或这个工作场所相关的事实，并在对话中使用这些信息。",
       },
+      user_toggle: {
+        label: "我的记忆",
+        description:
+          "关闭后，你的记忆不会注入对话上下文，也不会用于自动提取。该设置仅影响你自己的账户。",
+      },
       auto_extraction: {
         label: "自动回忆",
         description: "让您的助手在后台自动创建回忆。",
       },
+      retention: {
+        label: "自动记忆保留天数",
+        description:
+          "新自动提取的记忆在多少天后过期并停止进入上下文；设为 0 表示永久保留。可在单条记忆菜单中单独延长或设为永久保留。",
+        save: "保存",
+        expires_on: "将于 {{date}} 过期",
+        expired_on: "已于 {{date}} 过期（不再进入对话）",
+        permanent: "永久保留",
+      },
       menu: {
         edit: "编辑",
         delete: "删除",
-        move_to_global: "拓展全球市场",
+        move_to_global: "转移到全局",
         move_to_workspace: "转移到工作空间",
+        extend_30_days: "延长 30 天",
+        keep_permanent: "设为永久保留",
       },
       modal: {
         create_title: "创造回忆",

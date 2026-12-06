@@ -66,6 +66,7 @@ const SystemSettings = {
     "meta_page_favicon",
     "memory_enabled",
     "memory_auto_extraction",
+    "memory_retention_days",
   ],
   supportedFields: [
     "logo_filename",
@@ -106,6 +107,7 @@ const SystemSettings = {
     // Memory/Personalization
     "memory_enabled",
     "memory_auto_extraction",
+    "memory_retention_days",
   ],
   validations: {
     theme_palettes: (update) => JSON.stringify(sanitizeThemePalettes(update)),
@@ -229,6 +231,23 @@ const SystemSettings = {
       } catch (e) {
         console.error(
           `Failed to run validation function on memory_auto_extraction`,
+          e.message
+        );
+        return String(update);
+      }
+    },
+    // Default retention (days) applied to newly AUTO-EXTRACTED memories.
+    // 0 means no time-based retention (memories stay until deleted/extended).
+    // Unset falls back to Memory.DEFAULT_AUTO_RETENTION_DAYS (90); the
+    // MEMORY_RETENTION_DAYS env var is the deployment-level override.
+    memory_retention_days: (update) => {
+      try {
+        const { Memory } = require("./memory");
+        const days = Memory.validations.retentionDays(update);
+        return String(days ?? 0);
+      } catch (e) {
+        console.error(
+          `Failed to run validation function on memory_retention_days`,
           e.message
         );
         return String(update);
@@ -480,6 +499,7 @@ const SystemSettings = {
       MultiUserMode: await this.isMultiUserMode(),
       MemoryEnabled: await this.memoriesEnabled(),
       MemoryAutoExtraction: await this.memoryAutoExtractionSetting(),
+      MemoryRetentionDays: await this.memoryRetentionDays(),
       DisableTelemetry: process.env.DISABLE_TELEMETRY || "false",
 
       // --------------------------------------------------------
@@ -805,6 +825,32 @@ const SystemSettings = {
     } catch (error) {
       console.error(error.message);
       return true;
+    }
+  },
+
+  /**
+   * Default retention length in DAYS for auto-extracted memories.
+   * Resolution order: `memory_retention_days` system setting →
+   * `MEMORY_RETENTION_DAYS` env → Memory.DEFAULT_AUTO_RETENTION_DAYS (90).
+   * A resolved value of 0 means auto-extracted memories get no expiry.
+   * @returns {Promise<number>} non-negative integer days
+   */
+  memoryRetentionDays: async function () {
+    const { Memory } = require("./memory");
+    try {
+      const setting = await this.get({ label: "memory_retention_days" });
+      const raw =
+        setting?.value ??
+        (process.env.MEMORY_RETENTION_DAYS !== undefined
+          ? process.env.MEMORY_RETENTION_DAYS
+          : null);
+      if (raw === null || raw === undefined || raw === "")
+        return Memory.DEFAULT_AUTO_RETENTION_DAYS;
+      const days = Memory.validations.retentionDays(raw);
+      return days ?? 0;
+    } catch (error) {
+      console.error(error.message);
+      return Memory.DEFAULT_AUTO_RETENTION_DAYS;
     }
   },
 

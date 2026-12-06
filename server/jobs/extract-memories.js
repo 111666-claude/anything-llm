@@ -3,6 +3,7 @@ const { SystemSettings } = require("../models/systemSettings.js");
 const { Memory } = require("../models/memory.js");
 const { WorkspaceChats } = require("../models/workspaceChats.js");
 const { Workspace } = require("../models/workspace.js");
+const { User } = require("../models/user.js");
 const truncate = require("truncate");
 const {
   groupByUserWorkspace,
@@ -44,7 +45,17 @@ const MIN_CHATS_TO_PROCESS = 5;
     const groups = groupByUserWorkspace(allUnprocessed);
     log(`Found ${groups.size} user/workspace pair(s) with unprocessed chats.`);
 
-    for (const group of groups.values()) await processGroup(group);
+    // One retention policy for this run: the configured default TTL for
+    // auto-extracted memories (90 days unless configured otherwise; 0 = never
+    // expire). Manual memories are unaffected because they are created via the
+    // API without a retention period.
+    const retentionDays = await SystemSettings.memoryRetentionDays();
+    log(
+      `Auto-extracted memory retention: ${retentionDays === 0 ? "indefinite" : `${retentionDays} day(s)`}.`
+    );
+
+    for (const group of groups.values())
+      await processGroup(group, { retentionDays });
 
     log("Memory extraction complete.");
   } catch (e) {
@@ -61,8 +72,12 @@ const MIN_CHATS_TO_PROCESS = 5;
  *   Phase 2 (Reflector) — classify scope, deduplicate, filter against existing memories
  * Then apply the final memories and mark all chats as processed.
  * @param {object[]} groupChats - chats for this group, sorted asc.
+ * @param {{retentionDays?: number}} [options] - default TTL for created memories
  */
-async function processGroup(groupChats) {
+async function processGroup(
+  groupChats,
+  { retentionDays = Memory.DEFAULT_AUTO_RETENTION_DAYS } = {}
+) {
   const { user_id: userId, workspaceId } = groupChats[0];
   const tag = `user ${userId}, workspace ${workspaceId}`;
 
@@ -76,6 +91,20 @@ async function processGroup(groupChats) {
   if (isGroupActive(groupChats)) {
     log(`${tag} is still active. Skipping.`);
     return;
+  }
+
+  // User-level opt-out: a user who disabled memory personalization must not
+  // have memories extracted for them. This return sits BEFORE the
+  // markMemoryProcessed finally below, so their chats stay unprocessed and
+  // extraction resumes automatically if they re-enable memory.
+  if (userId !== null && userId !== undefined) {
+    const preference = await User.memoryEnabledPreference(userId);
+    if (preference === false) {
+      log(
+        `${tag}: memory personalization is disabled by this user. Skipping extraction (chats remain unprocessed).`
+      );
+      return;
+    }
   }
 
   const unprocessedIds = groupChats.map((c) => c.id);
@@ -170,7 +199,8 @@ async function processGroup(groupChats) {
       userId,
       workspaceId,
       finalMemories,
-      globalSlots
+      globalSlots,
+      { retentionDays }
     );
     log(
       `Applied ${result.workspaceCount} workspace + ${result.globalCount} global + ${result.updatedCount} updated memories for ${tag} in "${workspace.name}". Reviewed ${chats.length} chat(s).`

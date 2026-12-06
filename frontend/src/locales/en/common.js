@@ -1780,16 +1780,32 @@ const TRANSLATIONS = {
         description:
           "Allow your assistant to recall facts about you or this workspace and use them in conversations",
       },
+      user_toggle: {
+        label: "My Memory",
+        description:
+          "When off, your memories are not added to conversations or used for automatic extraction. This only affects your account.",
+      },
       auto_extraction: {
         label: "Automatic Memories",
         description:
           "Have your assistant automatically create memories in the background",
+      },
+      retention: {
+        label: "Auto-memory retention (days)",
+        description:
+          "Days before newly auto-extracted memories expire and stop entering context. 0 keeps them indefinitely. You can extend or pin any single memory from its menu.",
+        save: "Save",
+        expires_on: "Expires {{date}}",
+        expired_on: "Expired on {{date}} (not used in chat)",
+        permanent: "Kept permanently",
       },
       menu: {
         edit: "Edit",
         delete: "Delete",
         move_to_global: "Move to Global",
         move_to_workspace: "Move to Workspace",
+        extend_30_days: "Extend 30 days",
+        keep_permanent: "Keep permanently",
       },
       modal: {
         create_title: "Create Memory",

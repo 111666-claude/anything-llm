@@ -6,6 +6,7 @@ jest.mock("../../utils/prisma", () => ({
     create: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+    deleteMany: jest.fn(),
     count: jest.fn(),
     updateMany: jest.fn(),
   },
@@ -18,6 +19,13 @@ const { Memory } = require("../../models/memory");
 beforeEach(() => {
   jest.clearAllMocks();
 });
+
+afterEach(() => {
+  Memory.setClock(null);
+});
+
+const FROZEN_NOW = new Date("2026-12-07T12:00:00.000Z");
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
 // Validations
@@ -99,16 +107,41 @@ describe("Memory.validations", () => {
 // forUserWorkspace
 // ---------------------------------------------------------------------------
 describe("Memory.forUserWorkspace", () => {
-  it("queries workspace-scoped memories ordered by createdAt desc", async () => {
+  it("queries active workspace-scoped memories ordered by createdAt desc", async () => {
     const fakeMemories = [{ id: 2 }, { id: 1 }];
     prisma.memories.findMany.mockResolvedValue(fakeMemories);
 
     const result = await Memory.forUserWorkspace(1, 5);
     expect(result).toEqual(fakeMemories);
     expect(prisma.memories.findMany).toHaveBeenCalledWith({
-      where: { userId: 1, workspaceId: 5, scope: "workspace" },
+      where: expect.objectContaining({
+        userId: 1,
+        workspaceId: 5,
+        scope: "workspace",
+      }),
       orderBy: { createdAt: "desc" },
     });
+    // Default list excludes expired rows: indefinite OR future deadline.
+    const where = prisma.memories.findMany.mock.calls[0][0].where;
+    expect(where.OR).toEqual([
+      { expiresAt: null },
+      { expiresAt: { gt: expect.any(Date) } },
+    ]);
+  });
+
+  it("can request all rows (management list) without an expiry filter", async () => {
+    prisma.memories.findMany.mockResolvedValue([]);
+    await Memory.forUserWorkspace(1, 5, { status: "all" });
+    const where = prisma.memories.findMany.mock.calls[0][0].where;
+    expect(where).toEqual({ userId: 1, workspaceId: 5, scope: "workspace" });
+  });
+
+  it("can request only expired rows", async () => {
+    prisma.memories.findMany.mockResolvedValue([]);
+    const frozen = new Date("2026-01-01T00:00:00Z");
+    await Memory.forUserWorkspace(1, 5, { status: "expired", now: frozen });
+    const where = prisma.memories.findMany.mock.calls[0][0].where;
+    expect(where.expiresAt).toEqual({ not: null, lte: frozen });
   });
 
   it("returns empty array on error", async () => {
@@ -122,15 +155,29 @@ describe("Memory.forUserWorkspace", () => {
 // globalForUser
 // ---------------------------------------------------------------------------
 describe("Memory.globalForUser", () => {
-  it("queries global-scoped memories", async () => {
+  it("queries active global-scoped memories", async () => {
     const fakeMemories = [{ id: 1, scope: "global" }];
     prisma.memories.findMany.mockResolvedValue(fakeMemories);
 
     const result = await Memory.globalForUser(1);
     expect(result).toEqual(fakeMemories);
     expect(prisma.memories.findMany).toHaveBeenCalledWith({
-      where: { userId: 1, scope: "global" },
+      where: expect.objectContaining({ userId: 1, scope: "global" }),
       orderBy: { createdAt: "desc" },
+    });
+    const where = prisma.memories.findMany.mock.calls[0][0].where;
+    expect(where.OR).toEqual([
+      { expiresAt: null },
+      { expiresAt: { gt: expect.any(Date) } },
+    ]);
+  });
+
+  it("supports status=all for the management list", async () => {
+    prisma.memories.findMany.mockResolvedValue([]);
+    await Memory.globalForUser(1, { status: "all" });
+    expect(prisma.memories.findMany.mock.calls[0][0].where).toEqual({
+      userId: 1,
+      scope: "global",
     });
   });
 
@@ -372,21 +419,37 @@ describe("Memory.updateLastUsed", () => {
 // countForScope
 // ---------------------------------------------------------------------------
 describe("Memory.countForScope", () => {
-  it("counts workspace-scoped memories with workspaceId", async () => {
+  it("counts active workspace-scoped memories with workspaceId", async () => {
     prisma.memories.count.mockResolvedValue(5);
     const count = await Memory.countForScope(1, 2, "workspace");
     expect(count).toBe(5);
     expect(prisma.memories.count).toHaveBeenCalledWith({
-      where: { userId: 1, scope: "workspace", workspaceId: 2 },
+      where: expect.objectContaining({
+        userId: 1,
+        scope: "workspace",
+        workspaceId: 2,
+      }),
     });
+    const where = prisma.memories.count.mock.calls[0][0].where;
+    expect(where.OR).toBeDefined();
   });
 
-  it("counts global-scoped memories without workspaceId", async () => {
+  it("counts active global-scoped memories without workspaceId", async () => {
     prisma.memories.count.mockResolvedValue(3);
     const count = await Memory.countForScope(1, null, "global");
     expect(count).toBe(3);
     expect(prisma.memories.count).toHaveBeenCalledWith({
-      where: { userId: 1, scope: "global" },
+      where: expect.objectContaining({ userId: 1, scope: "global" }),
+    });
+  });
+
+  it("counts all rows when status=all", async () => {
+    prisma.memories.count.mockResolvedValue(9);
+    await Memory.countForScope(1, 2, "workspace", { status: "all" });
+    expect(prisma.memories.count.mock.calls[0][0].where).toEqual({
+      userId: 1,
+      scope: "workspace",
+      workspaceId: 2,
     });
   });
 
@@ -645,5 +708,377 @@ describe("Memory.get", () => {
   it("returns null on error", async () => {
     prisma.memories.findFirst.mockRejectedValue(new Error("db error"));
     expect(await Memory.get({ id: 1 })).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Retention / frozen clock semantics
+// ---------------------------------------------------------------------------
+describe("Memory retention clock and predicates", () => {
+  beforeEach(() => Memory.setClock(() => FROZEN_NOW));
+
+  it("treats a null expiresAt as never expiring", () => {
+    expect(Memory.isExpired({ expiresAt: null })).toBe(false);
+    expect(Memory.isExpired({})).toBe(false);
+  });
+
+  it("expires at the deadline boundary (expiresAt <= now)", () => {
+    expect(
+      Memory.isExpired({ expiresAt: new Date(FROZEN_NOW.getTime()) })
+    ).toBe(true);
+    expect(
+      Memory.isExpired({
+        expiresAt: new Date(FROZEN_NOW.getTime() + 1),
+      })
+    ).toBe(false);
+  });
+
+  it("drives expiryWhere with the frozen clock", () => {
+    const active = Memory.expiryWhere("active");
+    expect(active).toEqual({
+      OR: [{ expiresAt: null }, { expiresAt: { gt: FROZEN_NOW } }],
+    });
+    expect(Memory.expiryWhere("expired")).toEqual({
+      expiresAt: { not: null, lte: FROZEN_NOW },
+    });
+    expect(Memory.expiryWhere("all")).toEqual({});
+  });
+
+  it("resolves retention days to a deadline on the frozen clock", () => {
+    expect(Memory.resolveExpiresAt({ retentionDays: 7 })).toEqual(
+      new Date(FROZEN_NOW.getTime() + 7 * DAY_MS)
+    );
+    expect(Memory.resolveExpiresAt({ retentionDays: 0 })).toBeNull();
+    expect(Memory.resolveExpiresAt({ retentionDays: null })).toBeNull();
+    const explicit = new Date("2030-01-01T00:00:00Z");
+    expect(Memory.resolveExpiresAt({ expiresAt: explicit })).toBe(explicit);
+  });
+
+  it("serializes a row with derived expired/status flags", () => {
+    const expired = Memory.serialize({
+      id: 1,
+      expiresAt: new Date(FROZEN_NOW.getTime() - 1),
+    });
+    expect(expired.expired).toBe(true);
+    expect(expired.status).toBe("expired");
+    const active = Memory.serialize({
+      id: 2,
+      expiresAt: new Date(FROZEN_NOW.getTime() + DAY_MS),
+    });
+    expect(active.expired).toBe(false);
+    expect(active.status).toBe("active");
+    expect(active.id).toBe(2);
+  });
+
+  it("validates retentionDays bounds", () => {
+    expect(Memory.validations.retentionDays("30")).toBe(30);
+    expect(Memory.validations.retentionDays(0)).toBeNull();
+    expect(Memory.validations.retentionDays("")).toBeNull();
+    expect(() => Memory.validations.retentionDays(-1)).toThrow();
+    expect(() => Memory.validations.retentionDays(1.5)).toThrow();
+    expect(() =>
+      Memory.validations.retentionDays(Memory.MAX_RETENTION_DAYS + 1)
+    ).toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// create with retention
+// ---------------------------------------------------------------------------
+describe("Memory.create retention fields", () => {
+  beforeEach(() => {
+    Memory.setClock(() => FROZEN_NOW);
+    prisma.memories.count.mockResolvedValue(0);
+    prisma.memories.create.mockImplementation(async (args) => ({
+      id: 1,
+      ...args.data,
+    }));
+  });
+
+  it("stamps expiresAt + retentionDays for an auto-style TTL", async () => {
+    const { memory } = await Memory.create({
+      userId: 1,
+      workspaceId: 2,
+      content: "ttl fact",
+      retentionDays: 1,
+    });
+    expect(memory.retentionDays).toBe(1);
+    expect(memory.expiresAt).toEqual(new Date(FROZEN_NOW.getTime() + DAY_MS));
+  });
+
+  it("defaults manual memories to indefinite retention (null deadline)", async () => {
+    const { memory } = await Memory.create({
+      userId: 1,
+      workspaceId: 2,
+      content: "manual fact",
+    });
+    expect(memory.expiresAt).toBeNull();
+    expect(memory.retentionDays).toBeNull();
+  });
+
+  it("accepts an explicit expiresAt", async () => {
+    const deadline = new Date("2027-01-01T00:00:00Z");
+    const { memory } = await Memory.create({
+      userId: 1,
+      workspaceId: 2,
+      content: "explicit",
+      expiresAt: deadline,
+    });
+    expect(memory.expiresAt).toEqual(deadline);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// extendRetention — individual extension / manual retain
+// ---------------------------------------------------------------------------
+describe("Memory.extendRetention", () => {
+  beforeEach(() => Memory.setClock(() => FROZEN_NOW));
+
+  it("extends a still-future deadline from the existing deadline", async () => {
+    const existingExpiry = new Date(FROZEN_NOW.getTime() + 2 * DAY_MS);
+    prisma.memories.findUnique.mockResolvedValue({
+      id: 7,
+      expiresAt: existingExpiry,
+      retentionDays: 2,
+    });
+    prisma.memories.update.mockImplementation(async (args) => ({
+      id: 7,
+      ...args.data,
+    }));
+
+    const { memory, message } = await Memory.extendRetention(7, { days: 30 });
+    expect(message).toBeNull();
+    expect(memory.expiresAt).toEqual(
+      new Date(existingExpiry.getTime() + 30 * DAY_MS)
+    );
+    expect(memory.retentionDays).toBe(30);
+  });
+
+  it("restarts the window from now when extending an already-expired row", async () => {
+    prisma.memories.findUnique.mockResolvedValue({
+      id: 8,
+      expiresAt: new Date(FROZEN_NOW.getTime() - 10 * DAY_MS),
+      retentionDays: 1,
+    });
+    prisma.memories.update.mockImplementation(async (args) => ({
+      id: 8,
+      ...args.data,
+    }));
+
+    const { memory } = await Memory.extendRetention(8, { days: 30 });
+    expect(memory.expiresAt).toEqual(
+      new Date(FROZEN_NOW.getTime() + 30 * DAY_MS)
+    );
+  });
+
+  it("makes a memory permanent with permanent:true", async () => {
+    prisma.memories.findUnique.mockResolvedValue({
+      id: 9,
+      expiresAt: new Date(FROZEN_NOW.getTime() - DAY_MS),
+      retentionDays: 1,
+    });
+    prisma.memories.update.mockImplementation(async (args) => ({
+      id: 9,
+      ...args.data,
+    }));
+
+    const { memory } = await Memory.extendRetention(9, { permanent: true });
+    expect(memory.expiresAt).toBeNull();
+    expect(memory.retentionDays).toBeNull();
+  });
+
+  it("treats days:null as permanent retention", async () => {
+    prisma.memories.findUnique.mockResolvedValue({ id: 10, expiresAt: null });
+    prisma.memories.update.mockImplementation(async (args) => ({
+      id: 10,
+      ...args.data,
+    }));
+    const { memory } = await Memory.extendRetention(10, { days: null });
+    expect(memory.expiresAt).toBeNull();
+  });
+
+  it("returns not found for a missing memory", async () => {
+    prisma.memories.findUnique.mockResolvedValue(null);
+    const { memory, message } = await Memory.extendRetention(999, { days: 1 });
+    expect(memory).toBeNull();
+    expect(message).toMatch(/not found/i);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// cleanupExpiredMemories — batching, retry, safety predicate
+// ---------------------------------------------------------------------------
+describe("Memory.cleanupExpiredMemories", () => {
+  const noSleep = jest.fn().mockResolvedValue(undefined);
+
+  beforeEach(() => {
+    Memory.setClock(() => FROZEN_NOW);
+    noSleep.mockClear();
+  });
+
+  it("deletes expired rows with the expiry guard and reports a summary", async () => {
+    prisma.memories.findMany.mockResolvedValue([{ id: 1 }, { id: 2 }]);
+    prisma.memories.deleteMany.mockResolvedValue({ count: 2 });
+
+    const summary = await Memory.cleanupExpiredMemories({
+      now: FROZEN_NOW,
+      sleep: noSleep,
+    });
+
+    expect(summary).toMatchObject({
+      selected: 2,
+      deleted: 2,
+      batches: 1,
+      errors: [],
+      stopped: false,
+    });
+    expect(prisma.memories.deleteMany).toHaveBeenCalledWith({
+      where: {
+        id: { in: [1, 2] },
+        expiresAt: { not: null, lte: FROZEN_NOW },
+      },
+    });
+    // The sweep is time-driven only: no user/scope filter that could touch
+    // another user's global memories.
+    const where = prisma.memories.deleteMany.mock.calls[0][0].where;
+    expect(where).not.toHaveProperty("userId");
+    expect(where).not.toHaveProperty("scope");
+  });
+
+  it("retries a failing batch and succeeds (retryable)", async () => {
+    prisma.memories.findMany.mockResolvedValue([{ id: 3 }]);
+    prisma.memories.deleteMany
+      .mockRejectedValueOnce(new Error("database is locked"))
+      .mockResolvedValueOnce({ count: 1 });
+
+    const summary = await Memory.cleanupExpiredMemories({
+      now: FROZEN_NOW,
+      sleep: noSleep,
+    });
+
+    expect(summary.deleted).toBe(1);
+    expect(summary.stopped).toBe(false);
+    expect(summary.errors).toHaveLength(1);
+    expect(summary.errors[0]).toMatchObject({ phase: "delete", attempt: 1 });
+    expect(prisma.memories.deleteMany).toHaveBeenCalledTimes(2);
+    expect(noSleep).toHaveBeenCalledWith(200); // backoff after attempt 1
+  });
+
+  it("stops after exhausting retries and reports the failure for a later retry", async () => {
+    prisma.memories.findMany.mockResolvedValue([{ id: 4 }]);
+    prisma.memories.deleteMany.mockRejectedValue(new Error("disk full"));
+
+    const summary = await Memory.cleanupExpiredMemories({
+      now: FROZEN_NOW,
+      sleep: noSleep,
+    });
+
+    expect(summary.stopped).toBe(true);
+    expect(summary.deleted).toBe(0);
+    expect(summary.errors).toHaveLength(3);
+    expect(prisma.memories.deleteMany).toHaveBeenCalledTimes(3);
+  });
+
+  it("loops through multiple batches until the backlog is drained", async () => {
+    prisma.memories.findMany
+      .mockResolvedValueOnce(Array.from({ length: 2 }, (_, i) => ({ id: 10 + i })))
+      .mockResolvedValueOnce([{ id: 12 }]);
+    prisma.memories.deleteMany.mockImplementation(async (args) => ({
+      count: args.where.id.in.length,
+    }));
+
+    const summary = await Memory.cleanupExpiredMemories({
+      now: FROZEN_NOW,
+      batchSize: 2,
+      sleep: noSleep,
+    });
+
+    expect(summary.batches).toBe(2);
+    expect(summary.selected).toBe(3);
+    expect(summary.deleted).toBe(3);
+    expect(summary.stopped).toBe(false);
+  });
+
+  it("is a no-op when no expired rows exist", async () => {
+    prisma.memories.findMany.mockResolvedValue([]);
+    const summary = await Memory.cleanupExpiredMemories({
+      now: FROZEN_NOW,
+      sleep: noSleep,
+    });
+    expect(summary).toEqual({
+      selected: 0,
+      deleted: 0,
+      batches: 0,
+      errors: [],
+      stopped: false,
+    });
+    expect(prisma.memories.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// applyExtractedMemories stamps the run retention policy
+// ---------------------------------------------------------------------------
+describe("Memory.applyExtractedMemories retention stamping", () => {
+  let tx;
+  beforeEach(() => {
+    Memory.setClock(() => FROZEN_NOW);
+    tx = {
+      memories: {
+        create: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
+    prisma.$transaction.mockImplementation((cb) => cb(tx));
+    prisma.memories.count.mockResolvedValue(0);
+  });
+
+  it("stamps created rows with the provided retention window", async () => {
+    await Memory.applyExtractedMemories(
+      1,
+      2,
+      [{ content: "new fact", scope: "WORKSPACE", action: "create" }],
+      Memory.GLOBAL_LIMIT,
+      { retentionDays: 7 }
+    );
+    expect(tx.memories.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        retentionDays: 7,
+        expiresAt: new Date(FROZEN_NOW.getTime() + 7 * DAY_MS),
+      }),
+    });
+  });
+
+  it("defaults to the standard auto-extraction retention", async () => {
+    await Memory.applyExtractedMemories(
+      1,
+      2,
+      [{ content: "new fact", scope: "GLOBAL", action: "create" }],
+      Memory.GLOBAL_LIMIT
+    );
+    expect(tx.memories.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        retentionDays: Memory.DEFAULT_AUTO_RETENTION_DAYS,
+        expiresAt: new Date(
+          FROZEN_NOW.getTime() + Memory.DEFAULT_AUTO_RETENTION_DAYS * DAY_MS
+        ),
+      }),
+    });
+  });
+
+  it("uses indefinite retention when retentionDays is 0", async () => {
+    await Memory.applyExtractedMemories(
+      1,
+      2,
+      [{ content: "new fact", scope: "WORKSPACE", action: "create" }],
+      Memory.GLOBAL_LIMIT,
+      { retentionDays: 0 }
+    );
+    expect(tx.memories.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        retentionDays: null,
+        expiresAt: null,
+      }),
+    });
   });
 });

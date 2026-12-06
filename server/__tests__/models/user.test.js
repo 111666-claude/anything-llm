@@ -56,3 +56,27 @@ describe("username validation restrictions", () => {
     expect(() => User.validations.username(false)).not.toThrow();
   });
 });
+
+describe("User.validations.memoryEnabled (user-level memory opt-out)", () => {
+  it("normalizes boolean and common encodings", () => {
+    expect(User.validations.memoryEnabled(true)).toBe(true);
+    expect(User.validations.memoryEnabled(false)).toBe(false);
+    expect(User.validations.memoryEnabled("true")).toBe(true);
+    expect(User.validations.memoryEnabled("false")).toBe(false);
+    expect(User.validations.memoryEnabled("1")).toBe(true);
+    expect(User.validations.memoryEnabled("0")).toBe(false);
+    expect(User.validations.memoryEnabled(1)).toBe(true);
+    expect(User.validations.memoryEnabled(0)).toBe(false);
+  });
+
+  it("treats null/empty as 'inherit global setting'", () => {
+    expect(User.validations.memoryEnabled(null)).toBeNull();
+    expect(User.validations.memoryEnabled(undefined)).toBeNull();
+    expect(User.validations.memoryEnabled("")).toBeNull();
+  });
+
+  it("rejects unrecognized values", () => {
+    expect(() => User.validations.memoryEnabled("maybe")).toThrow();
+    expect(() => User.validations.memoryEnabled(2)).toThrow();
+  });
+});

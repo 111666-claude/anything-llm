@@ -42,6 +42,14 @@ class BackgroundService {
       timeout: "6m",
       interval: "9hr",
     },
+    // Retention sweep for expired memories. Runs regardless of the global
+    // memory toggle so TTL data hygiene continues after personalization is
+    // switched off; the sweep itself is idempotent and retryable.
+    {
+      name: "cleanup-expired-memories",
+      timeout: "5m",
+      interval: process.env.MEMORY_CLEANUP_INTERVAL || "1hr",
+    },
   ];
 
   #memoryJobs = [

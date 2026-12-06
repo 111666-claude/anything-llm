@@ -30,6 +30,8 @@ export function MemoriesProvider({ workspace, children }) {
   const [editingMemory, setEditingMemory] = useState(null);
   const [enabled, setEnabled] = useState(false);
   const [autoExtraction, setAutoExtraction] = useState(true);
+  const [retentionDays, setRetentionDays] = useState(90);
+  const [preferences, setPreferences] = useState(null);
   const [loadingEnabled, setLoadingEnabled] = useState(true);
 
   useEffect(() => {
@@ -37,7 +39,15 @@ export function MemoriesProvider({ workspace, children }) {
     System.keys().then((settings) => {
       setEnabled(!!settings?.MemoryEnabled);
       setAutoExtraction(settings?.MemoryAutoExtraction !== false);
+      setRetentionDays(
+        Number.isFinite(Number(settings?.MemoryRetentionDays))
+          ? Number(settings.MemoryRetentionDays)
+          : 90
+      );
       setLoadingEnabled(false);
+    });
+    Memory.getPreferences().then((res) => {
+      if (res?.preferences) setPreferences(res.preferences);
     });
   }, [sidebarOpen]);
 
@@ -80,6 +90,21 @@ export function MemoriesProvider({ workspace, children }) {
     if (memory) fetchMemories();
   }
 
+  async function handleUpdateUserMemoryEnabled(memoryEnabled) {
+    const res = await Memory.updatePreferences(memoryEnabled);
+    if (res?.preferences) {
+      setPreferences(res.preferences);
+      return true;
+    }
+    return false;
+  }
+
+  async function handleExtend(memoryId, options = { days: 30 }) {
+    const { memory } = await Memory.extendRetention(memoryId, options);
+    if (memory) fetchMemories();
+    return Boolean(memory);
+  }
+
   function openCreateModal() {
     setEditingMemory(null);
     setModalState({ open: true, mode: "create" });
@@ -111,6 +136,11 @@ export function MemoriesProvider({ workspace, children }) {
     setEnabled,
     autoExtraction,
     setAutoExtraction,
+    retentionDays,
+    setRetentionDays,
+    preferences,
+    handleUpdateUserMemoryEnabled,
+    handleExtend,
     loadingEnabled,
     modalState,
     editingMemory,
