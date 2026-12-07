@@ -6,6 +6,10 @@ const { resolveTemperature } = require("../../helpers");
 const { Telemetry } = require("../../../models/telemetry.js");
 const { v4 } = require("uuid");
 const { ToolReranker } = require("./utils/toolReranker.js");
+const {
+  wrapReadOnlyToolHandler,
+  getDefaultToolResultCache,
+} = require("./utils/toolResultCache.js");
 
 /**
  * AIbitat is a class that manages the conversation between agents.
@@ -112,6 +116,13 @@ class AIbitat {
       maxToolCalls = AIbitat.defaultMaxToolCalls(),
       provider = "openai",
       handlerProps = {}, // Inherited props we can spread so aibitat can access.
+      // Inject an isolated ToolResultCache (tests/ephemeral runtimes). When
+      // null, read-only tools use the process-wide singleton so separate
+      // AgentHandler sessions share the short-TTL cache keyed by user/workspace.
+      toolResultCache = null,
+      // Explicit kill switch for the read-only tool cache on this instance.
+      // undefined = honor the cache's own env-based enabled flag.
+      toolCacheEnabled = undefined,
       ...rest
     } = props;
     this._chats = chats;
@@ -119,6 +130,8 @@ class AIbitat {
     this.maxRounds = maxRounds;
     this.maxToolCalls = maxToolCalls;
     this.handlerProps = handlerProps;
+    this.toolResultCache = toolResultCache;
+    this.toolCacheEnabled = toolCacheEnabled;
 
     this.defaultProvider = {
       provider,
@@ -1602,9 +1615,15 @@ https://docs.anythingllm.com/agent/intelligent-tool-selection
   /**
    * Register a new function to be called by the AIbitat agents.
    * You are also required to specify the which node can call the function.
+   *
+   * Tools explicitly marked `readOnly: true` are wrapped with the short-lived
+   * result cache (see utils/toolResultCache). All other tools - including every
+   * tool with side effects - are registered exactly as provided and never
+   * cached.
    * @param functionConfig The function configuration.
    */
   function(functionConfig) {
+    wrapReadOnlyToolHandler(functionConfig, this);
     this.functions.set(functionConfig.name, functionConfig);
     return this;
   }
@@ -1613,10 +1632,21 @@ https://docs.anythingllm.com/agent/intelligent-tool-selection
    * Remove a registered function so the agent can no longer call it on its next
    * turn. Used to disable a tool mid-session; restore it by re-running its plugin
    * via aibitat.use().
+   *
+   * Removing a tool is a configuration/permission change, so any cached results
+   * for that tool are invalidated immediately across all users/workspaces.
    * @param {string} functionName - The registered name of the function to remove.
    */
   removeFunction(functionName) {
     this.functions.delete(functionName);
+    try {
+      const cache = this.toolResultCache || getDefaultToolResultCache();
+      cache?.invalidateTool?.(functionName);
+    } catch (cacheError) {
+      this.handlerProps?.log?.(
+        `[tool-cache] failed to invalidate ${functionName}: ${cacheError.message}`
+      );
+    }
     return this;
   }
 }

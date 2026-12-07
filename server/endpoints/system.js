@@ -701,6 +701,11 @@ function systemEndpoints(app) {
         await MobileDevice.migrateDevicesToMultiUser(user.id);
         await SlashCommandPresets.migrateToMultiUser(user.id);
         await AgentSkillWhitelist.clearSingleUserWhitelist();
+        // Switching the instance to multi-user mode changes the identity and
+        // permission scope of every cached tool result - drop the whole cache.
+        require("../utils/agents/aibitat/utils/toolResultCache")
+          .getDefaultToolResultCache()
+          .invalidateAll();
         await updateENV(
           {
             JWTSecret: process.env.JWT_SECRET || v4(),

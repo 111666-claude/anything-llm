@@ -14,6 +14,10 @@ const webScraping = {
         aibitat.function({
           super: aibitat,
           name: this.name,
+          // Read-only URL fetch/extraction: no local or remote state is
+          // mutated. Opts into the short-lived read-only result cache.
+          readOnly: true,
+          toolVersion: "1",
           description:
             "Read and extract content from a specific webpage URL. Fetch the text from a website, get the contents of a link, or visit a URL to see what it says. Use when you have a specific web address to read.",
           examples: [

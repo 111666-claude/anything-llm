@@ -1,6 +1,9 @@
 const { Prisma } = require("@prisma/client");
 const prisma = require("../utils/prisma");
 const { EventLogs } = require("./eventLogs");
+const {
+  getDefaultToolResultCache,
+} = require("../utils/agents/aibitat/utils/toolResultCache");
 
 /**
  * @typedef {Object} User
@@ -211,6 +214,17 @@ const User = {
         },
         userId
       );
+
+      // Suspension or role changes are permission changes: drop any cached
+      // read-only tool results scoped to this user so a restored/reprivileged
+      // account never reuses entries fetched under the old access level.
+      if (
+        Object.prototype.hasOwnProperty.call(updates, "suspended") ||
+        Object.prototype.hasOwnProperty.call(updates, "role")
+      ) {
+        getDefaultToolResultCache().invalidateUser(userId);
+      }
+
       return { success: true, error: null };
     } catch (error) {
       console.error("FAILED TO UPDATE USER.", error.message);
@@ -317,6 +331,13 @@ const User = {
         }),
         prisma.users.deleteMany({ where: clause }),
       ]);
+      // A deleted user can never invoke tools again - purge their cached
+      // read-only results immediately. A bare clause (e.g. full reset) clears
+      // the whole cache.
+      const cache = getDefaultToolResultCache();
+      if (clause.id !== undefined && clause.id !== null)
+        cache.invalidateUser(clause.id);
+      else cache.invalidateAll();
       return true;
     } catch (error) {
       console.error(error.message);

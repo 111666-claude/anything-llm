@@ -12,6 +12,10 @@ module.exports.FilesystemSearchFiles = {
         aibitat.function({
           super: aibitat,
           name: this.name,
+          // Read-only search/glob/grep; no filesystem mutation. Its result
+          // citations are captured and replayed on cache hits.
+          readOnly: true,
+          toolVersion: "1",
           description:
             "Search for files by name or content. USE THIS FIRST when you need to find a file " +
             "but don't know its exact location. " +

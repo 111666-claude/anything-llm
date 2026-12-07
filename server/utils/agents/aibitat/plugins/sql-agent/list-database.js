@@ -8,6 +8,10 @@ module.exports.SqlAgentListDatabase = {
         aibitat.function({
           super: aibitat,
           name: this.name,
+          // Read-only catalog introspection (lists databases); never executes
+          // a mutating SQL statement.
+          readOnly: true,
+          toolVersion: "1",
           description:
             "List all available databases via `list_databases` you currently have access to. Returns a unique string identifier `database_id` that can be used for future calls.",
           examples: [

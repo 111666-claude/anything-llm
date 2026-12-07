@@ -1,4 +1,7 @@
 const prisma = require("../utils/prisma");
+const {
+  getDefaultToolResultCache,
+} = require("../utils/agents/aibitat/utils/toolResultCache");
 
 const WorkspaceUser = {
   createMany: async function (userId, workspaceIds = []) {
@@ -93,6 +96,20 @@ const WorkspaceUser = {
   delete: async function (clause = {}) {
     try {
       await prisma.workspace_users.deleteMany({ where: clause });
+      // Removing a workspace membership is a permission revocation: any
+      // cached read-only tool results scoped to that user/workspace must not
+      // survive the change.
+      const cache = getDefaultToolResultCache();
+      if (clause.user_id !== undefined) cache.invalidateUser(clause.user_id);
+      if (clause.workspace_id !== undefined)
+        cache.invalidateWorkspace(clause.workspace_id);
+      if (
+        clause.user_id === undefined &&
+        clause.workspace_id === undefined &&
+        Object.keys(clause).length === 0
+      ) {
+        cache.invalidateAll();
+      }
     } catch (error) {
       console.error(error.message);
     }

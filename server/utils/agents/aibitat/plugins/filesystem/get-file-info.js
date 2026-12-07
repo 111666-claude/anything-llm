@@ -9,6 +9,9 @@ module.exports.FilesystemGetFileInfo = {
         aibitat.function({
           super: aibitat,
           name: this.name,
+          // Read-only metadata lookup; no filesystem mutation.
+          readOnly: true,
+          toolVersion: "1",
           description:
             "Retrieve detailed metadata about a file or directory. Returns comprehensive " +
             "information including size, creation time, last modified time, permissions, " +

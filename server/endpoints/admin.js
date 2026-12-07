@@ -26,11 +26,68 @@ const {
 const { validatedRequest } = require("../utils/middleware/validatedRequest");
 const ImportedPlugin = require("../utils/agents/imported");
 const {
+  getDefaultToolResultCache,
+} = require("../utils/agents/aibitat/utils/toolResultCache");
+const {
   simpleSSOLoginDisabledMiddleware,
 } = require("../utils/middleware/simpleSSOEnabled");
 const {
   workspaceDeletionProtection,
 } = require("../utils/middleware/workspaceDeletionProtection");
+
+/**
+ * System-setting labels whose change alters the availability or behavior of
+ * read-only agent tools. When any of these is saved, cached tool results must
+ * be invalidated immediately rather than living out their short TTL.
+ */
+const TOOL_CACHE_GLOBAL_SETTING_LABELS = new Set([
+  "default_agent_skills",
+  "disabled_agent_skills",
+  "disabled_filesystem_skills",
+  "disabled_create_files_skills",
+  "disabled_gmail_skills",
+  "disabled_outlook_skills",
+  "disabled_google_calendar_skills",
+  "agent_sql_connections",
+  "whitelisted_agent_skills",
+]);
+
+/** Labels shaped `user_<id>_whitelisted_agent_skills` (per-user approval grants). */
+const USER_WHITELIST_LABEL_RE = /^user_(\d+)_whitelisted_agent_skills$/;
+
+/**
+ * Drop short-lived read-only tool cache entries after agent tool configuration
+ * or per-user approval/permission settings are updated.
+ * @param {Record<string, *>} updates - The settings payload that was persisted.
+ */
+function invalidateToolResultCacheForSettings(updates = {}) {
+  try {
+    const cache = getDefaultToolResultCache();
+    if (!cache) return;
+    let globalChange = false;
+    for (const label of Object.keys(updates)) {
+      if (TOOL_CACHE_GLOBAL_SETTING_LABELS.has(label)) {
+        globalChange = true;
+        continue;
+      }
+      const match = label.match(USER_WHITELIST_LABEL_RE);
+      if (match) cache.invalidateUser(Number(match[1]));
+    }
+    // The search provider selection changes which upstream engine the
+    // read-only `web-browsing` tool calls.
+    if (
+      Object.prototype.hasOwnProperty.call(updates, "agent_search_provider")
+    ) {
+      cache.invalidateTool("web-browsing");
+    }
+    if (globalChange) cache.invalidateAll();
+  } catch (error) {
+    console.error(
+      "Failed to invalidate agent tool result cache:",
+      error.message
+    );
+  }
+}
 
 function adminEndpoints(app) {
   if (!app) return;
@@ -498,6 +555,9 @@ function adminEndpoints(app) {
         }
 
         await SystemSettings.updateSettings(updates);
+        // Tool/permission configuration changed - invalidate cached
+        // read-only tool results immediately (no waiting for TTL).
+        invalidateToolResultCacheForSettings(updates);
         response.status(200).json({ success: true, error: null });
       } catch (e) {
         console.error(e);

@@ -24,6 +24,10 @@ module.exports.SqlAgentListTables = {
         aibitat.function({
           super: aibitat,
           name: this.name,
+          // Read-only catalog introspection (lists tables); the arbitrary-SQL
+          // `sql-query` tool is intentionally NOT marked read-only.
+          readOnly: true,
+          toolVersion: "1",
           description:
             "List all available tables in a database via its `database_id`.",
           examples: [

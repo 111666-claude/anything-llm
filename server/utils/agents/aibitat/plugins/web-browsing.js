@@ -1,6 +1,9 @@
 const { SystemSettings } = require("../../../../models/systemSettings");
 const { TokenManager } = require("../../../helpers/tiktoken");
 const { getAnythingLLMUserAgent } = require("../../../../endpoints/utils");
+const {
+  markCurrentToolResultNonCacheable,
+} = require("../utils/toolResultCache.js");
 const tiktoken = new TokenManager();
 
 const webBrowsing = {
@@ -15,6 +18,13 @@ const webBrowsing = {
         aibitat.function({
           super: aibitat,
           name: this.name,
+          // Explicitly read-only: every engine queries an external search
+          // provider and returns results without mutating local or remote
+          // state. Eligible for the short-lived per-user/workspace result
+          // cache. Bump `toolVersion` when the handler/result shape or the
+          // provider routing changes so old keys stop matching.
+          readOnly: true,
+          toolVersion: "1",
           countTokens: (string) =>
             tiktoken
               .countFromString(string)
@@ -54,6 +64,9 @@ const webBrowsing = {
               if (query) return await this.search(query);
               return "There is nothing we can do. This function call returns no information.";
             } catch (error) {
+              // A thrown search failure is an error outcome: the cache wrapper
+              // must not store the error string as a reusable search result.
+              markCurrentToolResultNonCacheable("web-browsing-handler-error");
               return `There was an error while calling the function. No data or response was found. Let the user know this was the error: ${error.message}`;
             }
           },

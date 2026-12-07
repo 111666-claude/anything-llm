@@ -4,6 +4,7 @@ const { v4: uuidv4 } = require("uuid");
 const { safeJsonParse } = require("../../../http");
 const { skillIsAutoApproved } = require("../../../helpers/agents");
 const { ROLES } = require("../../../middleware/multiUserProtected");
+const { createToolCallBypassMarker } = require("../utils/toolResultCache.js");
 
 /**
  * Toggling an agent's tools mid-session is an admin-only action, mirroring the
@@ -262,6 +263,14 @@ const websocket = {
           payload = {},
           description = null,
         }) {
+          // Capture the read-only tool-call cache context (if any) at the
+          // approval call site. The settle callbacks run from a socket event
+          // outside AsyncLocalStorage, so the marker closes over the store.
+          // A denied/timed-out/aborted approval must never be cached as a
+          // successful tool result.
+          const markCallNonCacheable =
+            createToolCallBypassMarker("tool-approval");
+
           if (skillIsAutoApproved({ skillName })) {
             console.log(
               chalk.green(
@@ -303,6 +312,9 @@ const websocket = {
             // Resolve exactly once and tear down every waiter, whichever of the
             // three outcomes lands first: user response, abort, or timeout.
             const settle = (result) => {
+              if (result?.approved === false) {
+                markCallNonCacheable(result.message || "approval-not-granted");
+              }
               delete socket.handleToolApproval;
               clearTimeout(timeoutId);
               aibitat.emitter.removeListener("abort", abortListener);

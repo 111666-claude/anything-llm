@@ -24,6 +24,9 @@ module.exports.SqlAgentGetTableSchema = {
         aibitat.function({
           super: aibitat,
           name: this.name,
+          // Read-only schema introspection; no data is changed.
+          readOnly: true,
+          toolVersion: "1",
           description:
             "Gets the table schema in SQL for a given `table` and `database_id`",
           examples: [

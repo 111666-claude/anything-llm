@@ -12,6 +12,9 @@ module.exports.FilesystemListDirectory = {
         aibitat.function({
           super: aibitat,
           name: this.name,
+          // Read-only directory listing; no filesystem mutation.
+          readOnly: true,
+          toolVersion: "1",
           description:
             "Get a detailed listing of all files and directories in a specified path. " +
             "Results clearly distinguish between files and directories with [FILE] and [DIR] " +
