@@ -1,0 +1,6 @@
+{
+  "recallAtK": 1,
+  "hitRateAtK": 1,
+  "citationCoverage": 1,
+  "mrr": 1
+}

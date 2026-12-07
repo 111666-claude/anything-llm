@@ -1,0 +1,55 @@
+{
+  "namespace": "eval-workspace-handbook",
+  "chunks": [
+    {
+      "id": "handbook-001",
+      "text": "Vacation policy: full-time employees accrue 15 paid vacation days each calendar year. Unused vacation days roll over, up to a maximum of 5 days.",
+      "metadata": { "doc": "handbook.md", "section": "vacation" }
+    },
+    {
+      "id": "handbook-002",
+      "text": "Sick leave: employees receive 10 paid sick days annually. A doctor's note is required after 3 consecutive sick days.",
+      "metadata": { "doc": "handbook.md", "section": "sick-leave" }
+    },
+    {
+      "id": "handbook-003",
+      "text": "Remote work: employees may work remotely up to 2 days per week with manager approval. A home internet stipend of 50 dollars monthly is provided.",
+      "metadata": { "doc": "handbook.md", "section": "remote-work" }
+    },
+    {
+      "id": "handbook-004",
+      "text": "Expense reimbursement: submit receipts within 30 days. Travel expenses above 500 dollars require director pre-approval.",
+      "metadata": { "doc": "handbook.md", "section": "expenses" }
+    },
+    {
+      "id": "handbook-005",
+      "text": "Performance reviews occur twice yearly in June and December. Review ratings determine bonus eligibility and salary adjustments.",
+      "metadata": { "doc": "handbook.md", "section": "reviews" }
+    },
+    {
+      "id": "handbook-006",
+      "text": "Security policy: badges must be worn visibly inside the office. Visitors sign in at reception. Report lost badges to security immediately.",
+      "metadata": { "doc": "handbook.md", "section": "security" }
+    },
+    {
+      "id": "handbook-007",
+      "text": "Parental leave: new parents receive 12 weeks of fully paid leave, available within the first year after a birth or adoption.",
+      "metadata": { "doc": "handbook.md", "section": "parental-leave" }
+    },
+    {
+      "id": "handbook-008",
+      "text": "Equipment: laptops are refreshed every 3 years. Request monitors, keyboards, and other peripherals through the IT service desk portal.",
+      "metadata": { "doc": "handbook.md", "section": "equipment" }
+    },
+    {
+      "id": "handbook-009",
+      "text": "Office hours: core collaboration hours run from 10am to 3pm. Flexible start times are allowed between 7am and 10am.",
+      "metadata": { "doc": "handbook.md", "section": "hours" }
+    },
+    {
+      "id": "handbook-010",
+      "text": "Code of conduct: treat colleagues with respect. Harassment reports go to the ethics hotline and are investigated within 5 business days.",
+      "metadata": { "doc": "handbook.md", "section": "conduct" }
+    }
+  ]
+}

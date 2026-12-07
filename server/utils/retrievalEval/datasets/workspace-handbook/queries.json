@@ -1,0 +1,24 @@
+{
+  "queries": [
+    {
+      "id": "q-vacation-accrual",
+      "input": "How many vacation days do employees accrue each year?",
+      "relevantChunkIds": ["handbook-001"]
+    },
+    {
+      "id": "q-doctor-note",
+      "input": "When is a doctor's note required for sick leave?",
+      "relevantChunkIds": ["handbook-002"]
+    },
+    {
+      "id": "q-internet-stipend",
+      "input": "What home internet stipend is provided for remote work?",
+      "relevantChunkIds": ["handbook-003"]
+    },
+    {
+      "id": "q-leave-types",
+      "input": "How many paid sick days and how much paid parental leave do employees receive?",
+      "relevantChunkIds": ["handbook-002", "handbook-007"]
+    }
+  ]
+}

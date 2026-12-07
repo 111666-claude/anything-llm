@@ -1,0 +1,55 @@
+{
+  "namespace": "eval-release-notes",
+  "chunks": [
+    {
+      "id": "rel-1-4-0-search",
+      "text": "Release 1.4.0: added semantic search to the knowledge base, powered by vector embeddings with cosine ranking.",
+      "metadata": { "doc": "changelog.md", "release": "1.4.0" }
+    },
+    {
+      "id": "rel-1-4-0-sso",
+      "text": "Release 1.4.0: single sign-on now supports SAML and OIDC providers for enterprise accounts.",
+      "metadata": { "doc": "changelog.md", "release": "1.4.0" }
+    },
+    {
+      "id": "rel-1-3-2-hotfix",
+      "text": "Release 1.3.2: hotfix resolves data loss when syncing large attachments over unstable networks.",
+      "metadata": { "doc": "changelog.md", "release": "1.3.2" }
+    },
+    {
+      "id": "rel-1-3-0-dark",
+      "text": "Release 1.3.0: introduced a dark mode theme plus high-contrast accessibility options in settings.",
+      "metadata": { "doc": "changelog.md", "release": "1.3.0" }
+    },
+    {
+      "id": "rel-1-3-0-api",
+      "text": "Release 1.3.0: public REST API for programmatic document upload and workspace management.",
+      "metadata": { "doc": "changelog.md", "release": "1.3.0" }
+    },
+    {
+      "id": "rel-1-2-0-perf",
+      "text": "Release 1.2.0: dashboard load time reduced by 60 percent through lazy loading and query caching.",
+      "metadata": { "doc": "changelog.md", "release": "1.2.0" }
+    },
+    {
+      "id": "rel-1-2-0-mobile",
+      "text": "Release 1.2.0: mobile app adds offline mode with automatic sync when the connection returns.",
+      "metadata": { "doc": "changelog.md", "release": "1.2.0" }
+    },
+    {
+      "id": "rel-1-1-0-billing",
+      "text": "Release 1.1.0: usage-based billing dashboard with per-workspace cost breakdown and CSV export.",
+      "metadata": { "doc": "changelog.md", "release": "1.1.0" }
+    },
+    {
+      "id": "rel-1-1-0-audit",
+      "text": "Release 1.1.0: audit logs capture sign-in events, permission changes, and document deletions.",
+      "metadata": { "doc": "changelog.md", "release": "1.1.0" }
+    },
+    {
+      "id": "rel-1-0-0-launch",
+      "text": "Release 1.0.0: initial launch with workspaces, document upload, and team invitations.",
+      "metadata": { "doc": "changelog.md", "release": "1.0.0" }
+    }
+  ]
+}

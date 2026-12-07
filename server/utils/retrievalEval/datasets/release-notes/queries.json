@@ -1,0 +1,24 @@
+{
+  "queries": [
+    {
+      "id": "q-saml-sso",
+      "input": "Which release added SAML single sign-on support?",
+      "relevantChunkIds": ["rel-1-4-0-sso"]
+    },
+    {
+      "id": "q-dark-mode",
+      "input": "When was the dark mode theme introduced?",
+      "relevantChunkIds": ["rel-1-3-0-dark"]
+    },
+    {
+      "id": "q-mobile-offline",
+      "input": "Does the mobile app support offline mode?",
+      "relevantChunkIds": ["rel-1-2-0-mobile"]
+    },
+    {
+      "id": "q-document-upload",
+      "input": "Which releases support document upload?",
+      "relevantChunkIds": ["rel-1-0-0-launch", "rel-1-3-0-api"]
+    }
+  ]
+}
