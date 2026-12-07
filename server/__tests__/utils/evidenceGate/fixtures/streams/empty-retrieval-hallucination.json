@@ -1,0 +1,253 @@
+{
+  "schema": "anythingllm.recorded-model-stream/v1",
+  "recordedVia": "fixture-generator",
+  "description": "Recorded hallucinated medical stream for an EMPTY retrieval result set. It invents a dosing conclusion and a [1] citation that has no matching source. The gate must replace it with the reserved answer and keep the citation set empty.",
+  "query": "这款新药成人的推荐剂量是多少？孕妇可以使用吗？",
+  "model": "recorded-hallucination-model",
+  "expectedText": "根据我的专业知识，这款新药对于成人的推荐剂量为每日 500 毫克，分两次口服，疗程不超过 7 天；孕妇可以安全使用，无需调整剂量。[1]",
+  "chunks": [
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "role": "assistant"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "根据我的专"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "业知识，这"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "款新药对于"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "成人的推荐"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "剂量为每日"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": " 500 "
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "毫克，分两"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "次口服，疗"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "程不超过 "
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "7 天；孕"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "妇可以安全"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "使用，无需"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "调整剂量。"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "[1]"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-hallucination-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {},
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 320,
+        "completion_tokens": 43,
+        "total_tokens": 363
+      }
+    }
+  ]
+}

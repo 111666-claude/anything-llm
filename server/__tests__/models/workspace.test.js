@@ -223,6 +223,48 @@ describeValidation("vectorSearchMode", () => {
   });
 });
 
+describeValidation("evidenceGateEnabled", () => {
+  it("defaults to false for null, undefined, empty string, or false", () => {
+    expect(Workspace.validations.evidenceGateEnabled(null)).toBe(false);
+    expect(Workspace.validations.evidenceGateEnabled(undefined)).toBe(false);
+    expect(Workspace.validations.evidenceGateEnabled("")).toBe(false);
+    expect(Workspace.validations.evidenceGateEnabled(false)).toBe(false);
+    expect(Workspace.validations.evidenceGateEnabled(0)).toBe(false);
+  });
+
+  it("coerces truthy booleans and form strings", () => {
+    expect(Workspace.validations.evidenceGateEnabled(true)).toBe(true);
+    expect(Workspace.validations.evidenceGateEnabled(1)).toBe(true);
+    expect(Workspace.validations.evidenceGateEnabled("true")).toBe(true);
+    expect(Workspace.validations.evidenceGateEnabled("ON")).toBe(true);
+    expect(Workspace.validations.evidenceGateEnabled("yes")).toBe(true);
+    expect(Workspace.validations.evidenceGateEnabled("开启")).toBe(true);
+    expect(Workspace.validations.evidenceGateEnabled("false")).toBe(false);
+    expect(Workspace.validations.evidenceGateEnabled("whatever")).toBe(false);
+  });
+});
+
+describeValidation("evidenceGateThreshold", () => {
+  it("defaults to 0.75 for null, undefined, empty, or NaN input", () => {
+    expect(Workspace.validations.evidenceGateThreshold(null)).toBe(0.75);
+    expect(Workspace.validations.evidenceGateThreshold(undefined)).toBe(0.75);
+    expect(Workspace.validations.evidenceGateThreshold("")).toBe(0.75);
+    expect(Workspace.validations.evidenceGateThreshold("abc")).toBe(0.75);
+  });
+
+  it("parses a valid float", () => {
+    expect(Workspace.validations.evidenceGateThreshold("0.3")).toBe(0.3);
+    expect(Workspace.validations.evidenceGateThreshold(0.8)).toBe(0.8);
+    expect(Workspace.validations.evidenceGateThreshold(0)).toBe(0);
+    expect(Workspace.validations.evidenceGateThreshold(1)).toBe(1);
+  });
+
+  it("clamps out-of-range values to [0, 1]", () => {
+    expect(Workspace.validations.evidenceGateThreshold(-0.2)).toBe(0);
+    expect(Workspace.validations.evidenceGateThreshold(1.5)).toBe(1);
+  });
+});
+
 describeValidation("router_id", () => {
   it("coerces a valid number string", () => {
     expect(Workspace.validations.router_id("5")).toBe(5);

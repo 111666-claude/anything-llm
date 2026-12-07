@@ -3,6 +3,7 @@ import { Info, Warning } from "@phosphor-icons/react";
 import Actions from "./Actions";
 import renderMarkdown from "@/utils/chat/markdown";
 import Citations from "../Citation";
+import EvidenceGateNotice from "../EvidenceGateNotice";
 import { v4 } from "uuid";
 import DOMPurify from "@/utils/chat/purify";
 import { EditMessageForm, useEditMessage } from "./Actions/EditMessage";
@@ -52,6 +53,7 @@ const HistoricalMessage = ({
   metrics = {},
   outputs = [],
   clarifyingQuestions = [],
+  evidenceGate = null,
 }) => {
   // Freeze uuid on first render. User messages arrive without a uuid and this value
   // is used as the wrapper div's `key` — a default param fallback would regenerate
@@ -120,7 +122,9 @@ const HistoricalMessage = ({
       <div
         key={uuid}
         onAnimationEnd={onEndAnimation}
-        className={`${isDeleted ? "animate-remove" : ""} flex justify-end w-full group`}
+        className={`${
+          isDeleted ? "animate-remove" : ""
+        } flex justify-end w-full group`}
       >
         <div className="py-4 px-4 flex flex-col items-end">
           <div className="bg-zinc-800 light:bg-slate-100 rounded-[20px] rounded-br-none px-4 py-3.5 max-w-[600px] [&_p]:m-0">
@@ -154,7 +158,9 @@ const HistoricalMessage = ({
     <div
       key={uuid}
       onAnimationEnd={onEndAnimation}
-      className={`${isDeleted ? "animate-remove" : ""} flex justify-start w-full group`}
+      className={`${
+        isDeleted ? "animate-remove" : ""
+      } flex justify-start w-full group`}
     >
       <div className="py-4 px-4 md:pl-0 flex flex-col w-full">
         {isEditing ? (
@@ -177,10 +183,13 @@ const HistoricalMessage = ({
             ) : (
               <RenderChatContent role={role} message={message} />
             )}
+            <EvidenceGateNotice report={evidenceGate} />
             {isRefusalMessage && (
               <Link
                 data-tooltip-id="query-refusal-info"
-                data-tooltip-content={`${t("chat.refusal.tooltip-description")}`}
+                data-tooltip-content={`${t(
+                  "chat.refusal.tooltip-description"
+                )}`}
                 className="!no-underline group !flex w-fit"
                 to={paths.chatModes()}
                 target="_blank"
@@ -246,7 +255,9 @@ export default memo(
       JSON.stringify(prevProps.metrics) === JSON.stringify(nextProps.metrics) &&
       JSON.stringify(prevProps.sources) === JSON.stringify(nextProps.sources) &&
       JSON.stringify(prevProps.clarifyingQuestions) ===
-        JSON.stringify(nextProps.clarifyingQuestions)
+        JSON.stringify(nextProps.clarifyingQuestions) &&
+      JSON.stringify(prevProps.evidenceGate) ===
+        JSON.stringify(nextProps.evidenceGate)
     );
   }
 );

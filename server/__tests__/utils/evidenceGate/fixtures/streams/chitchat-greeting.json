@@ -1,0 +1,223 @@
+{
+  "schema": "anythingllm.recorded-model-stream/v1",
+  "recordedVia": "fixture-generator",
+  "description": "Recorded greeting stream for ordinary small talk. With the gate enabled this turn must be bypassed and the original reply preserved unchanged.",
+  "query": "你好",
+  "model": "recorded-greeting-model",
+  "expectedText": "你好！我是你的知识库助手，可以帮你查阅当前工作区中的文档资料，也可以回答基于这些资料的问题。有什么想了解的，随时告诉我。",
+  "chunks": [
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "role": "assistant"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "你好！我是"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "你的知识库"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "助手，可以"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "帮你查阅当"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "前工作区中"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "的文档资料"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "，也可以回"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "答基于这些"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "资料的问题"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "。有什么想"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "了解的，随"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "时告诉我。"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-greeting-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {},
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 320,
+        "completion_tokens": 38,
+        "total_tokens": 358
+      }
+    }
+  ]
+}

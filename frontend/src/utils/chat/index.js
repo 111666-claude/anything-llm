@@ -129,6 +129,37 @@ export default function handleChat(
       ...(outputs ? { outputs } : {}),
     });
     emitAssistantMessageCompleteEvent(chatId);
+  } else if (type === "evidenceGate") {
+    // Terminal evidence-threshold verdict for a workspace with the policy
+    // enabled. On "insufficient" the server has replaced the model's streamed
+    // answer with a deterministic reserved answer (and only real citation
+    // identities); swap the live message so the user sees the reserved text
+    // plus the visible reason notice. "verified"/"bypassed" only attach the
+    // report for the UI/audit trail and leave the content untouched.
+    const gateIdx = _chatHistory.findIndex((chat) => chat.uuid === uuid);
+    if (gateIdx !== -1) {
+      const updatedGateMessage = {
+        ..._chatHistory[gateIdx],
+        evidenceGate: chatResult.report ?? null,
+        gateStatus: chatResult.status ?? null,
+      };
+      if (chatResult.status === "insufficient") {
+        if (typeof chatResult.textResponse === "string") {
+          updatedGateMessage.content = chatResult.textResponse;
+        }
+        if (
+          Array.isArray(chatResult.sources) &&
+          chatResult.sources.length > 0
+        ) {
+          updatedGateMessage.sources = chatResult.sources;
+        }
+        updatedGateMessage.closed = true;
+        updatedGateMessage.animate = false;
+        updatedGateMessage.pending = false;
+      }
+      _chatHistory[gateIdx] = updatedGateMessage;
+      setChatHistory([..._chatHistory]);
+    }
   } else if (
     type === "textResponseChunk" ||
     type === "finalizeResponseStream"

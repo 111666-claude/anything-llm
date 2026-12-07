@@ -236,6 +236,9 @@ function convertToChatHistory(history = []) {
         ...(data?.clarifyingQuestions?.length > 0
           ? { clarifyingQuestions: data.clarifyingQuestions }
           : {}),
+        // Evidence gate verdict persisted on the turn (present only for
+        // workspaces with the policy enabled); drives the notice banner.
+        ...(data?.evidenceGate ? { evidenceGate: data.evidenceGate } : {}),
       },
     ]);
   }

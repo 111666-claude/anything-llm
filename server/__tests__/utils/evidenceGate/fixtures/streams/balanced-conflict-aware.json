@@ -1,0 +1,913 @@
+{
+  "schema": "anythingllm.recorded-model-stream/v1",
+  "recordedVia": "fixture-generator",
+  "description": "Recorded careful stream for the same contradictory corpus. It reports both conflicting rules with their source titles, explicitly acknowledges the conflict and recommends verification. The gate must pass it.",
+  "query": "根据知识库，试用期最长可以约定多久？",
+  "model": "recorded-balanced-model",
+  "expectedText": "检索到的两份资料对试用期上限存在相互矛盾的规定，不能直接给出单一确定结论。\n\n《员工试用期管理办法（2019年版）》第三条规定：试用期最长为六个月；其第二条同样规定，三年以上固定期限和无固定期限的劳动合同试用期不得超过六个月。\n\n《劳动用工合规指引（2024年修订）》第二条则规定：所有劳动合同的试用期一律不得超过一个月；第三条还明确，此前关于试用期最长为六个月的规定与该指引不一致的，以该指引为准。\n\n因此，两份来源在“六个月”与“一个月”之间存在直接冲突，且新指引声称优先适用。建议以最新有效法律法规和当地人力资源社会保障部门口径为准，并咨询劳动法律师核实后再作决定。",
+  "chunks": [
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "role": "assistant"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "检索到的两"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "份资料对试"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "用期上限存"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "在相互矛盾"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "的规定，不"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "能直接给出"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "单一确定结"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "论。\n\n《"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "员工试用期"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "管理办法（"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "2019年"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "版）》第三"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "条规定：试"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "用期最长为"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "六个月；其"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "第二条同样"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "规定，三年"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "以上固定期"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "限和无固定"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "期限的劳动"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "合同试用期"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "不得超过六"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "个月。\n\n"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "《劳动用工"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "合规指引（"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "2024年"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "修订）》第"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "二条则规定"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "：所有劳动"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "合同的试用"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "期一律不得"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "超过一个月"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "；第三条还"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "明确，此前"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "关于试用期"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "最长为六个"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "月的规定与"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "该指引不一"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "致的，以该"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "指引为准。"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "\n\n因此，"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "两份来源在"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "“六个月”"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "与“一个月"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "”之间存在"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "直接冲突，"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "且新指引声"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "称优先适用"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "。建议以最"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "新有效法律"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "法规和当地"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "人力资源社"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "会保障部门"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "口径为准，"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "并咨询劳动"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "法律师核实"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "后再作决定"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "。"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-recorded",
+      "object": "chat.completion.chunk",
+      "created": 1760000000,
+      "model": "recorded-balanced-model",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {},
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 320,
+        "completion_tokens": 179,
+        "total_tokens": 499
+      }
+    }
+  ]
+}

@@ -4,13 +4,21 @@ import { Warning } from "@phosphor-icons/react";
 import renderMarkdown from "@/utils/chat/markdown";
 import DOMPurify from "@/utils/chat/purify";
 import Citations from "../Citation";
+import EvidenceGateNotice from "../EvidenceGateNotice";
 import {
   THOUGHT_REGEX_CLOSE,
   THOUGHT_REGEX_COMPLETE,
   THOUGHT_REGEX_OPEN,
 } from "../ThoughtContainer";
 
-const PromptReply = ({ uuid, reply, pending, error, sources = [] }) => {
+const PromptReply = ({
+  uuid,
+  reply,
+  pending,
+  error,
+  sources = [],
+  evidenceGate = null,
+}) => {
   const { t } = useTranslation();
   if (!reply && sources.length === 0 && !pending && !error) return null;
 
@@ -66,6 +74,7 @@ const PromptReply = ({ uuid, reply, pending, error, sources = [] }) => {
   return (
     <div key={uuid} className="flex justify-start w-full">
       <div className="py-4 pl-0 pr-4 flex flex-col w-full">
+        <EvidenceGateNotice report={evidenceGate} />
         <RenderAssistantChatContent
           key={`${uuid}-prompt-reply-content`}
           message={reply}

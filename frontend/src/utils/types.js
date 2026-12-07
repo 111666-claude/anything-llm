@@ -15,6 +15,17 @@ export function castToType(key, value) {
     router_id: {
       cast: (value) => (value ? Number(value) : null),
     },
+    evidenceGateEnabled: {
+      cast: (value) =>
+        value === true ||
+        value === "true" ||
+        value === "on" ||
+        value === "1" ||
+        value === "yes",
+    },
+    evidenceGateThreshold: {
+      cast: (value) => parseFloat(value),
+    },
   };
 
   if (!definitions.hasOwnProperty(key)) return value;

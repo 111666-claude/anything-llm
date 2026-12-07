@@ -264,6 +264,35 @@ const TRANSLATIONS = {
         expand: "Extinde",
       },
     },
+    evidenceGate: {
+      title: "Evidence threshold & citation guard",
+      description:
+        "When enabled, each answer is checked against the exact fragments sent to the model and the final citation identities. If key conclusions cannot be traced, or the retrieved evidence conflicts, the workspace returns a reserved answer with visible reasons instead of a confident claim. Plain chitchat and workspaces with this disabled keep their original behavior.",
+      threshold_title: "Minimum evidence coverage",
+      threshold_desc:
+        "Minimum share of key conclusions that must be supported by fragments actually sent to the model (0-100%). Lower is more permissive.",
+      threshold_hint:
+        "The gate also hard-blocks empty retrieval, unresolved/fabricated citation identities and unresolved contradictions between sources.",
+      blocked_title: "Evidence threshold not met - reserved answer shown",
+      blocked_hint:
+        "The model answer was held back. Review the quoted sources in the Sources panel and verify the original documents before acting.",
+      reasons: {
+        NO_EVIDENCE:
+          "No retrieved fragments were sent to the model (empty retrieval), so the key conclusions have no traceable evidence.",
+        LOW_GROUNDING:
+          "Only {{grounded}} of {{total}} key conclusions are traceable to the sent fragments; coverage {{ratio}} is below the configured threshold {{threshold}}.",
+        FABRICATED_CITATION:
+          "{{count}} citation marker(s) in the answer do not match the final citation set or the sent fragments (possible fabricated citations): {{markers}}.",
+        UNTRACEABLE_CITATION_SET:
+          "Some identities in the final citation set cannot be traced to fragments actually sent to the model.",
+        CONTRADICTORY_EVIDENCE:
+          "The retrieved evidence conflicts on this question ({{detail}}), but the answer states a one-sided conclusion without acknowledging the conflict.",
+        CHITCHAT_BYPASS:
+          "This is ordinary small talk with no factual conclusions to verify; the original reply is kept.",
+        NO_SUBSTANTIVE_CLAIMS:
+          "The reply contains no verifiable factual conclusions and is treated as conversational; the original response is kept.",
+      },
+    },
     refusal: {
       title: "Răspuns refuz în modul interogare",
       "desc-start": "Atunci când ești în",

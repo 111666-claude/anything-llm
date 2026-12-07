@@ -139,6 +139,12 @@ model workspaces {
   agentModel                   String?
   queryRefusalResponse         String?
   vectorSearchMode             String?                        @default("default")
+  // Evidence threshold gate: opt-in per workspace. When enabled, completed
+  // answers are checked against the fragments actually sent to the model and
+  // the final citation identities; insufficient evidence yields a reserved
+  // answer with visible reasons instead of an ungrounded conclusion.
+  evidenceGateEnabled          Boolean                        @default(false)
+  evidenceGateThreshold        Float                          @default(0.75)
   router_id                    Int? // No relation to prevent whole table migration (SQLite limitation)
   workspace_users              workspace_users[]
   documents                    workspace_documents[]

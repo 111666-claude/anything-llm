@@ -18,6 +18,7 @@ const {
   resolveReasoningEffort,
   usesModelRouter,
 } = require("../helpers/reasoningEffort");
+const { applyEvidenceGate } = require("../evidenceGate");
 
 const VALID_CHAT_MODE = ["automatic", "chat", "query"];
 
@@ -145,6 +146,10 @@ async function streamChatWithWorkspace(
   let contextTexts = [];
   let sources = [];
   let pinnedDocIdentifiers = [];
+  // Evidence ledger: one entry per fragment actually placed into the prompt,
+  // in the same order as `contextTexts`. The evidence gate checks answer
+  // claims and citation identities against exactly these fragments.
+  const evidenceLedger = [];
 
   // If the router pre-fetched context we can reuse it; otherwise fetch fresh.
   const {
@@ -164,12 +169,24 @@ async function streamChatWithWorkspace(
     }).pinnedDocs());
   pinnedDocs.forEach((doc) => {
     const { pageContent, ...metadata } = doc;
-    pinnedDocIdentifiers.push(sourceIdentifier(doc));
+    const identifier = sourceIdentifier(doc);
+    pinnedDocIdentifiers.push(identifier);
     contextTexts.push(doc.pageContent);
     sources.push({
       text:
         pageContent.slice(0, 1_000) + "...continued on in source document...",
       ...metadata,
+    });
+    evidenceLedger.push({
+      evidenceId: `ev-pin-${evidenceLedger.length}`,
+      origin: "pinned",
+      text: doc.pageContent,
+      sourceId: metadata.id ?? metadata.docId ?? null,
+      title: metadata.title ?? null,
+      published: metadata.published ?? null,
+      chunkSource: metadata.chunkSource ?? null,
+      identifier,
+      score: metadata.score ?? null,
     });
   });
 
@@ -188,6 +205,17 @@ async function streamChatWithWorkspace(
       text:
         pageContent.slice(0, 1_000) + "...continued on in source document...",
       ...metadata,
+    });
+    evidenceLedger.push({
+      evidenceId: `ev-file-${evidenceLedger.length}`,
+      origin: "parsed",
+      text: doc.pageContent,
+      sourceId: metadata.id ?? metadata.docId ?? null,
+      title: metadata.title ?? null,
+      published: metadata.published ?? null,
+      chunkSource: metadata.chunkSource ?? null,
+      identifier: sourceIdentifier(doc),
+      score: metadata.score ?? null,
     });
   });
 
@@ -238,6 +266,24 @@ async function streamChatWithWorkspace(
   // TLDR; reduces GitHub issues for "LLM citing document that has no answer in it" while keep answers highly accurate.
   contextTexts = [...contextTexts, ...filledSources.contextTexts];
   sources = [...sources, ...vectorSearchResults.sources];
+
+  // The filled window is exactly the suffix of `contextTexts` added above
+  // (current vector hits plus any history backfill), so ledger entries are
+  // pushed in the same order with the full text actually sent to the model.
+  const currentSearchSourceRefs = new Set(vectorSearchResults.sources);
+  filledSources.sources.forEach((src) => {
+    evidenceLedger.push({
+      evidenceId: `ev-ctx-${evidenceLedger.length}`,
+      origin: currentSearchSourceRefs.has(src) ? "search" : "history-backfill",
+      text: src.text,
+      sourceId: src.id ?? null,
+      title: src.title ?? null,
+      published: src.published ?? null,
+      chunkSource: src.chunkSource ?? null,
+      identifier: sourceIdentifier(src),
+      score: src.score ?? null,
+    });
+  });
 
   // If in query mode and no context chunks are found from search, backfill, or pins -  do not
   // let the LLM try to hallucinate a response or use general knowledge and exit early
@@ -354,16 +400,62 @@ async function streamChatWithWorkspace(
     });
   }
 
-  if (completeText?.length > 0) {
+  // Configurable evidence threshold (opt-in per workspace). After the model
+  // finishes, the gate checks the key conclusions against the fragments
+  // actually sent to the model and the final citation identities. When the
+  // evidence is insufficient it returns a deterministic reserved answer with
+  // visible reasons; the streamed model text is corrected on the client via
+  // the `evidenceGate` event and the persisted chat row stores the reserved
+  // text. Workspaces without the policy enabled (and plain chitchat) keep
+  // the original response untouched.
+  const gateOutcome =
+    completeText?.length > 0
+      ? applyEvidenceGate({
+          workspace,
+          query: updatedMessage,
+          answer: completeText,
+          ledger: evidenceLedger,
+          citations: sources,
+        })
+      : {
+          enabled: false,
+          config: null,
+          verdict: null,
+          finalText: completeText,
+        };
+
+  if (gateOutcome.enabled && gateOutcome.verdict) {
+    writeResponseChunk(response, {
+      uuid,
+      type: "evidenceGate",
+      status: gateOutcome.verdict.status,
+      threshold: gateOutcome.config.threshold,
+      report: gateOutcome.verdict,
+      textResponse:
+        gateOutcome.verdict.status === "insufficient"
+          ? gateOutcome.verdict.reservedText
+          : null,
+      sources,
+      close: false,
+    });
+  }
+
+  const finalText = gateOutcome.finalText;
+
+  if (finalText?.length > 0) {
     const completedChat = {
       workspaceId: workspace.id,
       prompt: message,
       response: {
-        text: completeText,
+        text: finalText,
         sources,
         type: chatMode,
         attachments,
         metrics,
+        // Audit trail for the UI evidence notice and future re-checks.
+        ...(gateOutcome.enabled && gateOutcome.verdict
+          ? { evidenceGate: gateOutcome.verdict }
+          : {}),
       },
       threadId: thread?.id || null,
       user,

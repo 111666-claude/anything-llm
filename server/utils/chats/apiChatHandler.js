@@ -26,6 +26,7 @@ const {
   isWithin,
   sanitizeFileName,
 } = require("../files");
+const { applyEvidenceGate } = require("../evidenceGate");
 /**
  * @typedef ResponseObject
  * @property {string} id - uuid of response
@@ -314,6 +315,7 @@ async function chatSync({
   let contextTexts = [];
   let sources = [];
   let pinnedDocIdentifiers = [];
+  const evidenceLedger = [];
   const { rawHistory, chatHistory } = await recentChatHistory({
     user,
     workspace,
@@ -330,13 +332,25 @@ async function chatSync({
     .then((pinnedDocs) => {
       pinnedDocs.forEach((doc) => {
         const { pageContent, ...metadata } = doc;
-        pinnedDocIdentifiers.push(sourceIdentifier(doc));
+        const identifier = sourceIdentifier(doc);
+        pinnedDocIdentifiers.push(identifier);
         contextTexts.push(doc.pageContent);
         sources.push({
           text:
             pageContent.slice(0, 1_000) +
             "...continued on in source document...",
           ...metadata,
+        });
+        evidenceLedger.push({
+          evidenceId: `ev-pin-${evidenceLedger.length}`,
+          origin: "pinned",
+          text: doc.pageContent,
+          sourceId: metadata.id ?? metadata.docId ?? null,
+          title: metadata.title ?? null,
+          published: metadata.published ?? null,
+          chunkSource: metadata.chunkSource ?? null,
+          identifier,
+          score: metadata.score ?? null,
         });
       });
     });
@@ -349,6 +363,17 @@ async function chatSync({
         text:
           pageContent.slice(0, 1_000) + "...continued on in source document...",
         ...metadata,
+      });
+      evidenceLedger.push({
+        evidenceId: `ev-file-${evidenceLedger.length}`,
+        origin: "parsed",
+        text: doc.pageContent,
+        sourceId: metadata.id ?? metadata.docId ?? null,
+        title: metadata.title ?? null,
+        published: metadata.published ?? null,
+        chunkSource: metadata.chunkSource ?? null,
+        identifier: sourceIdentifier(doc),
+        score: metadata.score ?? null,
       });
     }
   });
@@ -400,6 +425,21 @@ async function chatSync({
   // TLDR; reduces GitHub issues for "LLM citing document that has no answer in it" while keep answers highly accurate.
   contextTexts = [...contextTexts, ...filledSources.contextTexts];
   sources = [...sources, ...vectorSearchResults.sources];
+
+  const currentSearchSourceRefs = new Set(vectorSearchResults.sources);
+  filledSources.sources.forEach((src) => {
+    evidenceLedger.push({
+      evidenceId: `ev-ctx-${evidenceLedger.length}`,
+      origin: currentSearchSourceRefs.has(src) ? "search" : "history-backfill",
+      text: src.text,
+      sourceId: src.id ?? null,
+      title: src.title ?? null,
+      published: src.published ?? null,
+      chunkSource: src.chunkSource ?? null,
+      identifier: sourceIdentifier(src),
+      score: src.score ?? null,
+    });
+  });
 
   // If in query mode and no context chunks are found from search, backfill, or pins -  do not
   // let the LLM try to hallucinate a response or use general knowledge and exit early
@@ -475,15 +515,28 @@ async function chatSync({
     };
   }
 
+  // Opt-in evidence threshold gate (same policy as the workspace UI stream).
+  const gateOutcome = applyEvidenceGate({
+    workspace,
+    query: message,
+    answer: textResponse,
+    ledger: evidenceLedger,
+    citations: sources,
+  });
+  const finalText = gateOutcome.finalText;
+
   const { chat } = await WorkspaceChats.new({
     workspaceId: workspace.id,
     prompt: message,
     response: {
-      text: textResponse,
+      text: finalText,
       sources,
       attachments,
       type: chatMode,
       metrics: performanceMetrics,
+      ...(gateOutcome.enabled && gateOutcome.verdict
+        ? { evidenceGate: gateOutcome.verdict }
+        : {}),
     },
     threadId: thread?.id || null,
     apiSessionId: sessionId,
@@ -496,9 +549,12 @@ async function chatSync({
     close: true,
     error: null,
     chatId: chat.id,
-    textResponse,
+    textResponse: finalText,
     sources,
     metrics: performanceMetrics,
+    ...(gateOutcome.enabled && gateOutcome.verdict
+      ? { evidenceGate: gateOutcome.verdict }
+      : {}),
   };
 }
 
@@ -710,6 +766,7 @@ async function streamChat({
   let contextTexts = [];
   let sources = [];
   let pinnedDocIdentifiers = [];
+  const evidenceLedger = [];
   const { rawHistory, chatHistory } = await recentChatHistory({
     user,
     workspace,
@@ -721,7 +778,6 @@ async function streamChat({
   // Look for pinned documents and see if the user decided to use this feature. We will also do a vector search
   // as pinning is a supplemental tool but it should be used with caution since it can easily blow up a context window.
   // However we limit the maximum of appended context to 80% of its overall size, mostly because if it expands beyond this
-  // it will undergo prompt compression anyway to make it work. If there is so much pinned that the context here is bigger than
   // what the model can support - it would get compressed anyway and that really is not the point of pinning. It is really best
   // suited for high-context models.
   await new DocumentManager({
@@ -732,13 +788,25 @@ async function streamChat({
     .then((pinnedDocs) => {
       pinnedDocs.forEach((doc) => {
         const { pageContent, ...metadata } = doc;
-        pinnedDocIdentifiers.push(sourceIdentifier(doc));
+        const identifier = sourceIdentifier(doc);
+        pinnedDocIdentifiers.push(identifier);
         contextTexts.push(doc.pageContent);
         sources.push({
           text:
             pageContent.slice(0, 1_000) +
             "...continued on in source document...",
           ...metadata,
+        });
+        evidenceLedger.push({
+          evidenceId: `ev-pin-${evidenceLedger.length}`,
+          origin: "pinned",
+          text: doc.pageContent,
+          sourceId: metadata.id ?? metadata.docId ?? null,
+          title: metadata.title ?? null,
+          published: metadata.published ?? null,
+          chunkSource: metadata.chunkSource ?? null,
+          identifier,
+          score: metadata.score ?? null,
         });
       });
     });
@@ -751,6 +819,17 @@ async function streamChat({
         text:
           pageContent.slice(0, 1_000) + "...continued on in source document...",
         ...metadata,
+      });
+      evidenceLedger.push({
+        evidenceId: `ev-file-${evidenceLedger.length}`,
+        origin: "parsed",
+        text: doc.pageContent,
+        sourceId: metadata.id ?? metadata.docId ?? null,
+        title: metadata.title ?? null,
+        published: metadata.published ?? null,
+        chunkSource: metadata.chunkSource ?? null,
+        identifier: sourceIdentifier(doc),
+        score: metadata.score ?? null,
       });
     }
   });
@@ -803,6 +882,21 @@ async function streamChat({
   // TLDR; reduces GitHub issues for "LLM citing document that has no answer in it" while keep answers highly accurate.
   contextTexts = [...contextTexts, ...filledSources.contextTexts];
   sources = [...sources, ...vectorSearchResults.sources];
+
+  const currentSearchSourceRefs = new Set(vectorSearchResults.sources);
+  filledSources.sources.forEach((src) => {
+    evidenceLedger.push({
+      evidenceId: `ev-ctx-${evidenceLedger.length}`,
+      origin: currentSearchSourceRefs.has(src) ? "search" : "history-backfill",
+      text: src.text,
+      sourceId: src.id ?? null,
+      title: src.title ?? null,
+      published: src.published ?? null,
+      chunkSource: src.chunkSource ?? null,
+      identifier: sourceIdentifier(src),
+      score: src.score ?? null,
+    });
+  });
 
   // If in query mode and no context chunks are found from search, backfill, or pins -  do not
   // let the LLM try to hallucinate a response or use general knowledge and exit early
@@ -892,16 +986,54 @@ async function streamChat({
     });
   }
 
-  if (completeText?.length > 0) {
+  // Evidence threshold gate (opt-in). The API stream emits an
+  // `evidenceGate` event so API consumers can replace the streamed text;
+  // the persisted row stores the authoritative (possibly reserved) text.
+  const gateOutcome =
+    completeText?.length > 0
+      ? applyEvidenceGate({
+          workspace,
+          query: message,
+          answer: completeText,
+          ledger: evidenceLedger,
+          citations: sources,
+        })
+      : { enabled: false, verdict: null, finalText: completeText };
+
+  if (gateOutcome.enabled && gateOutcome.verdict) {
+    writeResponseChunk(response, {
+      uuid,
+      type: "evidenceGate",
+      status: gateOutcome.verdict.status,
+      threshold:
+        gateOutcome.config?.threshold ??
+        workspace?.evidenceGateThreshold ??
+        0.75,
+      report: gateOutcome.verdict,
+      textResponse:
+        gateOutcome.verdict.status === "insufficient"
+          ? gateOutcome.verdict.reservedText
+          : null,
+      sources,
+      close: false,
+    });
+  }
+
+  const finalText = gateOutcome.finalText;
+
+  if (finalText?.length > 0) {
     const { chat } = await WorkspaceChats.new({
       workspaceId: workspace.id,
       prompt: message,
       response: {
-        text: completeText,
+        text: finalText,
         sources,
         type: chatMode,
         metrics,
         attachments,
+        ...(gateOutcome.enabled && gateOutcome.verdict
+          ? { evidenceGate: gateOutcome.verdict }
+          : {}),
       },
       threadId: thread?.id || null,
       apiSessionId: sessionId,

@@ -30,6 +30,8 @@ function isNullOrNaN(value) {
  * @property {string} agentModel - The agent model of the workspace
  * @property {string} queryRefusalResponse - The query refusal response of the workspace
  * @property {string} vectorSearchMode - The vector search mode of the workspace
+ * @property {boolean} evidenceGateEnabled - Whether the evidence threshold gate is enabled for workspace retrieval Q&A
+ * @property {number} evidenceGateThreshold - Minimum fraction of key claims that must be traceable to sent fragments (0..1)
  */
 
 const Workspace = {
@@ -55,6 +57,8 @@ const Workspace = {
     "agentModel",
     "queryRefusalResponse",
     "vectorSearchMode",
+    "evidenceGateEnabled",
+    "evidenceGateThreshold",
     "router_id",
   ],
 
@@ -130,6 +134,35 @@ const Workspace = {
       )
         return "default";
       return value;
+    },
+    // Evidence threshold gate (see utils/evidenceGate). The switch is opt-in
+    // and defaults to false so every existing workspace keeps its behavior.
+    evidenceGateEnabled: (value) => {
+      if (value === null || value === undefined) return false;
+      if (typeof value === "boolean") return value;
+      if (typeof value === "number") return value !== 0;
+      const normalized = String(value).trim().toLowerCase();
+      if (normalized === "") return false;
+      return [
+        "true",
+        "1",
+        "yes",
+        "y",
+        "on",
+        "enabled",
+        "enable",
+        "是",
+        "开启",
+        "启用",
+      ].includes(normalized);
+    },
+    evidenceGateThreshold: (value) => {
+      if (value === null || value === undefined || value === "") return 0.75;
+      const threshold = parseFloat(value);
+      if (isNullOrNaN(threshold)) return 0.75;
+      if (threshold < 0) return 0;
+      if (threshold > 1) return 1;
+      return threshold;
     },
     router_id: (value) => {
       if ([null, undefined, "", "none"].includes(value)) return null;

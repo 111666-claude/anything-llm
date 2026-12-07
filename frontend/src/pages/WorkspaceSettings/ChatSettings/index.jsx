@@ -10,6 +10,7 @@ import ChatTemperatureSettings from "./ChatTemperatureSettings";
 import ChatModeSelection from "./ChatModeSelection";
 import WorkspaceLLMSelection from "./WorkspaceLLMSelection";
 import ChatQueryRefusalResponse from "./ChatQueryRefusalResponse";
+import EvidenceGateSettings from "./EvidenceGateSettings";
 
 export default function ChatSettings({ workspace }) {
   const [settings, setSettings] = useState(null);
@@ -51,6 +52,7 @@ export default function ChatSettings({ workspace }) {
         <ChatHistorySettings workspace={workspace} />
         <ChatPromptSettings workspace={workspace} />
         <ChatQueryRefusalResponse workspace={workspace} />
+        <EvidenceGateSettings workspace={workspace} />
         <ChatTemperatureSettings workspace={workspace} />
       </AutosaveForm>
     </div>
