@@ -56,6 +56,8 @@ const Workspace = {
     "queryRefusalResponse",
     "vectorSearchMode",
     "router_id",
+    "dailyBudgetUsd",
+    "budgetUnknownPolicy",
   ],
 
   validations: {
@@ -136,6 +138,26 @@ const Workspace = {
       const id = Number(value);
       if (isNaN(id)) return null;
       return id;
+    },
+    dailyBudgetUsd: (value) => {
+      // Null/empty disables the per-workspace daily budget.
+      if (value === null || value === undefined || value === "") return null;
+      const budget = Number(value);
+      if (isNullOrNaN(budget) || budget <= 0)
+        throw new Error(
+          "Daily model budget must be null/empty (disabled) or a positive USD amount"
+        );
+      // Cap precision at microcents so the column and ledger never carry
+      // unusable floating-point tails.
+      return Math.round(budget * 1_000_000) / 1_000_000;
+    },
+    budgetUnknownPolicy: (value) => {
+      if (value === null || value === undefined || value === "") return "deny";
+      if (!["deny", "allow"].includes(String(value)))
+        throw new Error(
+          'Unknown-price policy must be "deny" (default) or "allow"'
+        );
+      return String(value);
     },
     lastUpdatedAt: (value) => {
       if (value === null || value === undefined) return new Date();

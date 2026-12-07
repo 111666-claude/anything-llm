@@ -140,6 +140,12 @@ model workspaces {
   queryRefusalResponse         String?
   vectorSearchMode             String?                        @default("default")
   router_id                    Int? // No relation to prevent whole table migration (SQLite limitation)
+  // Daily model spend budget in USD, keyed by UTC day in workspace_budget_ledger.
+  // Null disables budget enforcement for the workspace.
+  dailyBudgetUsd               Float?
+  // What to do when a request's model is missing from the fixed price table,
+  // or (at settlement) no usage was recorded: "deny" (default) or "allow".
+  budgetUnknownPolicy          String?                        @default("deny")
   workspace_users              workspace_users[]
   documents                    workspace_documents[]
   workspace_suggested_messages workspace_suggested_messages[]
@@ -149,6 +155,39 @@ model workspaces {
   prompt_history               prompt_history[]
   workspace_parsed_files       workspace_parsed_files[]
   memories                     memories[]
+  budget_ledger                workspace_budget_ledger[]
+}
+
+// Append-only ledger of per-workspace daily model spend. Every chat/agent
+// request creates a row while holding its reservation; settlement updates the
+// same row in place, so the table is auditable as both a journal and the
+// source of truth for the UTC-day running total.
+model workspace_budget_ledger {
+  id                 Int       @id @default(autoincrement())
+  workspace_id       Int
+  // UTC calendar day (YYYY-MM-DD) the reservation was made against. A request
+  // crossing midnight always settles against the day it was reserved on.
+  budget_date        String
+  // Correlates the row with a chat/agent run; also used to release the row.
+  request_id         String    @unique
+  source             String    // "chat" | "api-chat" | "agent"
+  provider           String?
+  model              String?
+  status             String    @default("reserved") // reserved | settled | failed
+  // Money fields are USD. reserved = held at start, settled = actual cost once
+  // usage returns; charged is what counts toward the daily total per status.
+  reserved_usd       Float
+  settled_usd        Float?
+  // Why a row could not be settled normally: "unknown_price" | "missing_usage"
+  // | "request_failed" | "cross_day" | null. Multiple concerns are joined by ",".
+  flags              String?
+  prompt_tokens      Int?
+  completion_tokens  Int?
+  createdAt          DateTime  @default(now())
+  settledAt          DateTime?
+  workspace          workspaces @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+  @@index([workspace_id, budget_date])
 }
 
 model workspace_threads {

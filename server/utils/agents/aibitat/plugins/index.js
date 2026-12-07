@@ -15,6 +15,7 @@ const { googleCalendarAgent } = require("./google-calendar/index.js");
 const { requestUserInput } = require("./request-user-input.js");
 const { createScheduledJob } = require("./create-scheduled-job/index.js");
 const { modelRouterCooldown } = require("./model-router-cooldown.js");
+const { budgetEnforcer } = require("./budget-enforcer.js");
 
 module.exports = {
   webScraping,
@@ -34,6 +35,7 @@ module.exports = {
   requestUserInput,
   createScheduledJob,
   modelRouterCooldown,
+  budgetEnforcer,
 
   // Plugin name aliases so they can be pulled by slug as well.
   [webScraping.name]: webScraping,

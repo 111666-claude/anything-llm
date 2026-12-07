@@ -244,6 +244,53 @@ describeValidation("router_id", () => {
   });
 });
 
+describeValidation("dailyBudgetUsd", () => {
+  it("returns null (budget disabled) for null, undefined, or empty string", () => {
+    expect(Workspace.validations.dailyBudgetUsd(null)).toBeNull();
+    expect(Workspace.validations.dailyBudgetUsd(undefined)).toBeNull();
+    expect(Workspace.validations.dailyBudgetUsd("")).toBeNull();
+  });
+
+  it("parses a valid positive USD amount", () => {
+    expect(Workspace.validations.dailyBudgetUsd(5)).toBe(5);
+    expect(Workspace.validations.dailyBudgetUsd("2.5")).toBe(2.5);
+  });
+
+  it("rejects zero and negative amounts", () => {
+    expect(() => Workspace.validations.dailyBudgetUsd(0)).toThrow();
+    expect(() => Workspace.validations.dailyBudgetUsd(-10)).toThrow();
+  });
+
+  it("rejects non-numeric input", () => {
+    expect(() => Workspace.validations.dailyBudgetUsd("cheap")).toThrow();
+  });
+
+  it("truncates precision beyond microcents", () => {
+    expect(Workspace.validations.dailyBudgetUsd(1.123456789)).toBe(
+      1.123457
+    );
+  });
+});
+
+describeValidation("budgetUnknownPolicy", () => {
+  it("defaults to deny for null, undefined, or empty string", () => {
+    expect(Workspace.validations.budgetUnknownPolicy(null)).toBe("deny");
+    expect(Workspace.validations.budgetUnknownPolicy(undefined)).toBe("deny");
+    expect(Workspace.validations.budgetUnknownPolicy("")).toBe("deny");
+  });
+
+  it("passes the two valid policies through", () => {
+    expect(Workspace.validations.budgetUnknownPolicy("deny")).toBe("deny");
+    expect(Workspace.validations.budgetUnknownPolicy("allow")).toBe("allow");
+  });
+
+  it("rejects unknown policy values", () => {
+    expect(() =>
+      Workspace.validations.budgetUnknownPolicy("maybe")
+    ).toThrow();
+  });
+});
+
 describeValidation("lastUpdatedAt", () => {
   it("passes a valid ISO date string through as a Date", () => {
     const result = Workspace.validations.lastUpdatedAt(

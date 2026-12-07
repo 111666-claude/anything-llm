@@ -1007,6 +1007,19 @@ class AgentHandler {
       })
     );
 
+    // Enforce the workspace's UTC-day model budget per turn. The plugin is a
+    // no-op for workspaces without a configured budget.
+    this.log(
+      `Attached ${AgentPlugins.budgetEnforcer.name} plugin to Agent cluster`
+    );
+    this.aibitat.use(
+      AgentPlugins.budgetEnforcer.plugin({
+        workspace: this.invocation.workspace,
+        source: "agent",
+        requestId: this.#invocationUUID,
+      })
+    );
+
     // Attach standard chat-history plugin for message storage.
     this.log(
       `Attached ${AgentPlugins.chatHistory.name} plugin to Agent cluster`

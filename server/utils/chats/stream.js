@@ -4,6 +4,11 @@ const { WorkspaceChats } = require("../../models/workspaceChats");
 const { WorkspaceParsedFiles } = require("../../models/workspaceParsedFiles");
 const { getVectorDbClass, resolveProviderConnector } = require("../helpers");
 const { addChatCostToMetrics } = require("../helpers/modelPricing");
+const {
+  ledger,
+  remainingNotice,
+  resolveBillingTarget,
+} = require("../helpers/budget/guard");
 const { writeResponseChunk } = require("../helpers/chat/responses");
 const { abortConnectorOnClientDisconnect } = require("../helpers/abortSignals");
 const { grepAgents } = require("./agents");
@@ -91,6 +96,38 @@ async function streamChatWithWorkspace(
   // Stopping the generation (or closing the tab) should stop the provider
   // generating too, not just stop us reading the response.
   abortConnectorOnClientDisconnect(response, LLMConnector);
+
+  // Reserve the workspace's UTC-day model budget before any model spend.
+  // Concurrent requests serialize inside the ledger, so two parallel chats
+  // can never jointly exceed the daily cap; an over-budget or unpriceable
+  // request is rejected before vector search and completion work runs.
+  const billingTarget = resolveBillingTarget({
+    workspace,
+    routingMetadata,
+    connector: LLMConnector,
+    kind: "chat",
+  });
+  const budgetReservation = await ledger().reserve({
+    workspace,
+    source: "chat",
+    provider: billingTarget.provider,
+    model: billingTarget.model,
+    requestId: uuid,
+  });
+  if (!budgetReservation.allowed) {
+    writeResponseChunk(response, {
+      id: uuid,
+      type: "abort",
+      textResponse: null,
+      sources: [],
+      close: true,
+      error: budgetReservation.reason,
+    });
+    return;
+  }
+  const budgetRequestId = budgetReservation.skipped
+    ? null
+    : budgetReservation.entry.request_id;
 
   if (routingMetadata?.routedTo?.shouldNotify) {
     writeResponseChunk(response, {
@@ -210,6 +247,8 @@ async function streamChatWithWorkspace(
 
   // Failed similarity search if it was run at all and failed.
   if (!!vectorSearchResults.message) {
+    // No model call happened, so the reservation is fully released.
+    if (budgetRequestId) await ledger().fail(budgetRequestId);
     writeResponseChunk(response, {
       id: uuid,
       type: "abort",
@@ -313,45 +352,66 @@ async function streamChatWithWorkspace(
 
   // If streaming is not explicitly enabled for connector
   // we do regular waiting of a response and send a single chunk.
-  if (LLMConnector.streamingEnabled() !== true) {
-    console.log(
-      `\x1b[31m[STREAMING DISABLED]\x1b[0m Streaming is not available for ${LLMConnector.constructor.name}. Will use regular chat method.`
-    );
-    const { textResponse, metrics: performanceMetrics } =
-      await LLMConnector.getChatCompletion(messages, {
+  try {
+    if (LLMConnector.streamingEnabled() !== true) {
+      console.log(
+        `\x1b[31m[STREAMING DISABLED]\x1b[0m Streaming is not available for ${LLMConnector.constructor.name}. Will use regular chat method.`
+      );
+      const { textResponse, metrics: performanceMetrics } =
+        await LLMConnector.getChatCompletion(messages, {
+          user: user,
+          reasoningEffort,
+        });
+
+      completeText = textResponse;
+      metrics = addChatCostToMetrics(performanceMetrics, {
+        routingMetadata,
+        workspace,
+        connector: LLMConnector,
+      });
+      writeResponseChunk(response, {
+        uuid,
+        sources,
+        type: "textResponseChunk",
+        textResponse: completeText,
+        close: true,
+        error: false,
+        metrics,
+      });
+    } else {
+      const stream = await LLMConnector.streamGetChatCompletion(messages, {
         user: user,
         reasoningEffort,
       });
+      completeText = await LLMConnector.handleStream(response, stream, {
+        uuid,
+        sources,
+      });
+      metrics = addChatCostToMetrics(stream.metrics, {
+        routingMetadata,
+        workspace,
+        connector: LLMConnector,
+      });
+    }
+  } catch (error) {
+    // The completion never finished: release the reservation untouched so a
+    // failed request consumes none of the day's budget.
+    if (budgetRequestId) await ledger().fail(budgetRequestId);
+    throw error;
+  }
 
-    completeText = textResponse;
-    metrics = addChatCostToMetrics(performanceMetrics, {
-      routingMetadata,
-      workspace,
-      connector: LLMConnector,
+  // Settle against the real (or absent) usage so the unused hold is released
+  // back to today's remaining balance. Cross-day completions stay booked on
+  // the reservation's UTC day inside the ledger.
+  let budgetNotice = null;
+  if (budgetRequestId) {
+    await ledger().settle(budgetRequestId, {
+      usage: metrics,
+      provider: billingTarget.provider,
+      model: billingTarget.model,
     });
-    writeResponseChunk(response, {
-      uuid,
-      sources,
-      type: "textResponseChunk",
-      textResponse: completeText,
-      close: true,
-      error: false,
-      metrics,
-    });
-  } else {
-    const stream = await LLMConnector.streamGetChatCompletion(messages, {
-      user: user,
-      reasoningEffort,
-    });
-    completeText = await LLMConnector.handleStream(response, stream, {
-      uuid,
-      sources,
-    });
-    metrics = addChatCostToMetrics(stream.metrics, {
-      routingMetadata,
-      workspace,
-      connector: LLMConnector,
-    });
+    const budgetState = await ledger().status(workspace);
+    budgetNotice = remainingNotice(budgetState.remaining);
   }
 
   if (completeText?.length > 0) {
@@ -381,16 +441,21 @@ async function streamChatWithWorkspace(
       error: false,
       chatId: savedChat?.id,
       metrics,
+      ...(budgetNotice ? { budgetNotice } : {}),
     });
     return;
   }
 
+  // No completion text - typically a client abort mid-stream. Any usage that
+  // did arrive was settled above; when none did the missing-usage policy keeps
+  // the hold, which is the conservative choice for an unmeasurable request.
   writeResponseChunk(response, {
     uuid,
     type: "finalizeResponseStream",
     close: true,
     error: false,
     metrics,
+    ...(budgetNotice ? { budgetNotice } : {}),
   });
   return;
 }

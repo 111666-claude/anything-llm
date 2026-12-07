@@ -3,6 +3,11 @@ const { DocumentManager } = require("../DocumentManager");
 const { WorkspaceChats } = require("../../models/workspaceChats");
 const { getVectorDbClass, resolveProviderConnector } = require("../helpers");
 const { addChatCostToMetrics } = require("../helpers/modelPricing");
+const {
+  ledger,
+  remainingNotice,
+  resolveBillingTarget,
+} = require("../helpers/budget/guard");
 const { writeResponseChunk } = require("../helpers/chat/responses");
 const { abortConnectorOnClientDisconnect } = require("../helpers/abortSignals");
 const {
@@ -269,6 +274,37 @@ async function chatSync({
       apiSessionId: sessionId,
     });
 
+  // Reserve the UTC-day budget before any model spend. The ephemeral agent
+  // branch above manages its own per-turn reservations via the budget plugin,
+  // so this only applies to the direct completion path.
+  const billingTarget = resolveBillingTarget({
+    workspace,
+    routingMetadata,
+    connector: LLMConnector,
+    kind: "chat",
+  });
+  const budgetReservation = await ledger().reserve({
+    workspace,
+    source: "api-chat",
+    provider: billingTarget.provider,
+    model: billingTarget.model,
+    requestId: uuid,
+  });
+  if (!budgetReservation.allowed) {
+    return {
+      id: uuid,
+      type: "abort",
+      textResponse: null,
+      sources: [],
+      close: true,
+      error: budgetReservation.reason,
+      metrics: {},
+    };
+  }
+  const budgetRequestId = budgetReservation.skipped
+    ? null
+    : budgetReservation.entry.request_id;
+
   const VectorDb = getVectorDbClass();
   const messageLimit = workspace?.openAiHistory ?? 20;
   const hasVectorizedSpace = await VectorDb.hasNamespace(workspace.slug);
@@ -372,6 +408,7 @@ async function chatSync({
 
   // Failed similarity search if it was run at all and failed.
   if (!!vectorSearchResults.message) {
+    if (budgetRequestId) await ledger().fail(budgetRequestId);
     return {
       id: uuid,
       type: "abort",
@@ -453,15 +490,34 @@ async function chatSync({
   );
 
   // Send the text completion.
-  const { textResponse, metrics: completionMetrics } =
-    await LLMConnector.getChatCompletion(messages, {
-      user: user,
-    });
+  let textResponse;
+  let completionMetrics;
+  try {
+    ({ textResponse, metrics: completionMetrics } =
+      await LLMConnector.getChatCompletion(messages, {
+        user: user,
+      }));
+  } catch (error) {
+    // The completion failed before producing a response - release the hold.
+    if (budgetRequestId) await ledger().fail(budgetRequestId);
+    throw error;
+  }
   const performanceMetrics = addChatCostToMetrics(completionMetrics, {
     routingMetadata,
     workspace,
     connector: LLMConnector,
   });
+
+  let budgetNotice = null;
+  if (budgetRequestId) {
+    await ledger().settle(budgetRequestId, {
+      usage: performanceMetrics,
+      provider: billingTarget.provider,
+      model: billingTarget.model,
+    });
+    const budgetState = await ledger().status(workspace);
+    budgetNotice = remainingNotice(budgetState.remaining);
+  }
 
   if (!textResponse) {
     return {
@@ -472,6 +528,7 @@ async function chatSync({
       close: true,
       error: "No text completion could be completed with this input.",
       metrics: performanceMetrics,
+      ...(budgetNotice ? { budgetNotice } : {}),
     };
   }
 
@@ -499,6 +556,7 @@ async function chatSync({
     textResponse,
     sources,
     metrics: performanceMetrics,
+    ...(budgetNotice ? { budgetNotice } : {}),
   };
 }
 
@@ -663,6 +721,37 @@ async function streamChat({
   // provider generating too, not just stop us reading the response.
   abortConnectorOnClientDisconnect(response, LLMConnector);
 
+  // Reserve the UTC-day budget before any model spend (agent invocations take
+  // the earlier branch and enforce the budget per turn via the plugin).
+  const billingTarget = resolveBillingTarget({
+    workspace,
+    routingMetadata,
+    connector: LLMConnector,
+    kind: "chat",
+  });
+  const budgetReservation = await ledger().reserve({
+    workspace,
+    source: "api-chat",
+    provider: billingTarget.provider,
+    model: billingTarget.model,
+    requestId: uuid,
+  });
+  if (!budgetReservation.allowed) {
+    writeResponseChunk(response, {
+      id: uuid,
+      type: "abort",
+      textResponse: null,
+      sources: [],
+      close: true,
+      error: budgetReservation.reason,
+      metrics: {},
+    });
+    return;
+  }
+  const budgetRequestId = budgetReservation.skipped
+    ? null
+    : budgetReservation.entry.request_id;
+
   const VectorDb = getVectorDbClass();
   const messageLimit = workspace?.openAiHistory ?? 20;
   const hasVectorizedSpace = await VectorDb.hasNamespace(workspace.slug);
@@ -774,6 +863,7 @@ async function streamChat({
 
   // Failed similarity search if it was run at all and failed.
   if (!!vectorSearchResults.message) {
+    if (budgetRequestId) await ledger().fail(budgetRequestId);
     writeResponseChunk(response, {
       id: uuid,
       type: "abort",
@@ -807,6 +897,8 @@ async function streamChat({
   // If in query mode and no context chunks are found from search, backfill, or pins -  do not
   // let the LLM try to hallucinate a response or use general knowledge and exit early
   if (chatMode === "query" && contextTexts.length === 0) {
+    // No model call was made - release the reservation untouched.
+    if (budgetRequestId) await ledger().fail(budgetRequestId);
     const textResponse =
       workspace?.queryRefusalResponse ??
       "There is no relevant information in this workspace to answer your query.";
@@ -857,39 +949,57 @@ async function streamChat({
 
   // If streaming is not explicitly enabled for connector
   // we do regular waiting of a response and send a single chunk.
-  if (LLMConnector.streamingEnabled() !== true) {
-    console.log(
-      `\x1b[31m[STREAMING DISABLED]\x1b[0m Streaming is not available for ${LLMConnector.constructor.name}. Will use regular chat method.`
-    );
-    const { textResponse, metrics: performanceMetrics } =
-      await LLMConnector.getChatCompletion(messages, {
+  try {
+    if (LLMConnector.streamingEnabled() !== true) {
+      console.log(
+        `\x1b[31m[STREAMING DISABLED]\x1b[0m Streaming is not available for ${LLMConnector.constructor.name}. Will use regular chat method.`
+      );
+      const { textResponse, metrics: performanceMetrics } =
+        await LLMConnector.getChatCompletion(messages, {
+          user: user,
+        });
+      completeText = textResponse;
+      metrics = addChatCostToMetrics(performanceMetrics, {
+        routingMetadata,
+        workspace,
+        connector: LLMConnector,
+      });
+      writeResponseChunk(response, {
+        uuid,
+        sources,
+        type: "textResponseChunk",
+        textResponse: completeText,
+        close: true,
+        error: false,
+        metrics,
+      });
+    } else {
+      const stream = await LLMConnector.streamGetChatCompletion(messages, {
         user: user,
       });
-    completeText = textResponse;
-    metrics = addChatCostToMetrics(performanceMetrics, {
-      routingMetadata,
-      workspace,
-      connector: LLMConnector,
+      completeText = await LLMConnector.handleStream(response, stream, {
+        uuid,
+      });
+      metrics = addChatCostToMetrics(stream.metrics, {
+        routingMetadata,
+        workspace,
+        connector: LLMConnector,
+      });
+    }
+  } catch (error) {
+    if (budgetRequestId) await ledger().fail(budgetRequestId);
+    throw error;
+  }
+
+  let budgetNotice = null;
+  if (budgetRequestId) {
+    await ledger().settle(budgetRequestId, {
+      usage: metrics,
+      provider: billingTarget.provider,
+      model: billingTarget.model,
     });
-    writeResponseChunk(response, {
-      uuid,
-      sources,
-      type: "textResponseChunk",
-      textResponse: completeText,
-      close: true,
-      error: false,
-      metrics,
-    });
-  } else {
-    const stream = await LLMConnector.streamGetChatCompletion(messages, {
-      user: user,
-    });
-    completeText = await LLMConnector.handleStream(response, stream, { uuid });
-    metrics = addChatCostToMetrics(stream.metrics, {
-      routingMetadata,
-      workspace,
-      connector: LLMConnector,
-    });
+    const budgetState = await ledger().status(workspace);
+    budgetNotice = remainingNotice(budgetState.remaining);
   }
 
   if (completeText?.length > 0) {
@@ -916,6 +1026,7 @@ async function streamChat({
       chatId: chat.id,
       metrics,
       sources,
+      ...(budgetNotice ? { budgetNotice } : {}),
     });
     return;
   }
@@ -925,6 +1036,7 @@ async function streamChat({
     type: "finalizeResponseStream",
     close: true,
     error: false,
+    ...(budgetNotice ? { budgetNotice } : {}),
   });
   return;
 }

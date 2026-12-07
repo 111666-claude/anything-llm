@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import AutosaveForm from "@/components/AutosaveForm";
 import WorkspaceName from "./WorkspaceName";
 import SuggestedChatMessages from "./SuggestedChatMessages";
+import BudgetSettings from "./BudgetSettings";
 import DeleteWorkspace from "./DeleteWorkspace";
 
 export default function GeneralInfo({ slug, deletionProtected = false }) {
@@ -38,9 +39,10 @@ export default function GeneralInfo({ slug, deletionProtected = false }) {
     <div className="w-full relative flex flex-col gap-y-[32px]">
       <AutosaveForm
         onSave={handleUpdate}
-        className="w-full xl:w-1/2 flex flex-col"
+        className="w-full xl:w-1/2 flex flex-col gap-y-[32px]"
       >
         <WorkspaceName key={workspace.slug} workspace={workspace} />
+        <BudgetSettings workspace={workspace} />
       </AutosaveForm>
       <SuggestedChatMessages slug={workspace.slug} />
       <DeleteWorkspace workspace={workspace} visible={!deletionProtected} />

@@ -593,6 +593,19 @@ class EphemeralAgentHandler extends AgentHandler {
       })
     );
 
+    // Enforce the workspace's UTC-day model budget per turn. No-op when the
+    // workspace has no budget configured.
+    this.log(
+      `Attached ${AgentPlugins.budgetEnforcer.name} plugin to Agent cluster`
+    );
+    this.aibitat.use(
+      AgentPlugins.budgetEnforcer.plugin({
+        workspace: this.#workspace,
+        source: "api-chat",
+        requestId: this.#invocationUUID,
+      })
+    );
+
     // Load required agents (Default + custom)
     await this.#loadAgents();
 
